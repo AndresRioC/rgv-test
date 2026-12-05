@@ -1,36 +1,95 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Expense and Payment tracker
 
-## Getting Started
+A Company signs in, records its **Expenses** and settles each one with **Payments**. A Payment goes from pending to **Approved**, then to **Made** or **Canceled**. Approving holds the amount against the Company's **Available balance**; Making debits one chosen **Bank Account**.
 
-First, run the development server:
+Built with Next.js (App Router route handlers), Prisma 7 and Postgres.
+
+## Run it locally
 
 ```bash
-npm run dev
-# or
+yarn install
+# .env needs DATABASE_URL (Postgres) and JWT_SECRET
+yarn db:deploy     # apply migrations
+yarn db:seed       # demo Company and its Bank Accounts (safe to run again)
 yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Sign in at http://localhost:3000/login with **demo@example.com** / **demo-password**. The seed gives the demo Company three Bank Accounts: Checking 5000.00, Savings 12000.00, Petty Cash 300.00.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Tests
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+yarn test
+```
 
-## Learn More
+The tests run against a separate database: `TEST_DATABASE_URL` if set, otherwise your `DATABASE_URL` with `_test` added to the database name. The setup creates that database if it's missing, applies the migrations, and empties its tables before each test. It never touches the development database.
 
-To learn more about Next.js, take a look at the following resources:
+## Glossary
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Term | Meaning |
+|---|---|
+| **Company** | The organization that signs in (the `User` model). It sees only its own data. |
+| **Expense** | A cost the Company incurred: description, supplier, amount (above 0), date. |
+| **Payment** | Money paid toward one Expense: pending → Approved → Made or Canceled. |
+| **Active Payment** | A pending or Approved Payment. An Expense has at most one; the database enforces this with a partial unique index. |
+| **Available balance** | Sum of the Company's Bank Account balances minus its Approved Payments. It may be negative (a shortfall). |
+| **Outstanding amount** | The Expense amount minus its Made Payments. |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**Sections.** Each Expense sits in the first section that applies: **Paid** (Made Payments cover the amount), **Approved** (it has an Approved Payment), **Partially paid** (some Made, some still outstanding), **Pending approval** (anything else). Canceled Payments are a separate list.
 
-## Deploy on Vercel
+## Rules
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Action | Allowed when |
+|---|---|
+| Pay | no Active Payment; Expense not Paid; amount > 0 |
+| Edit / delete Payment | Payment is pending (edit: amount > 0) |
+| Approve | pending; amount ≤ Outstanding amount; amount ≤ Available balance |
+| Make | Approved; the Bank Account is the Company's own and its balance alone covers the amount |
+| Cancel | Approved. Releases the hold, changes no balance, final |
+| Edit Expense | not Paid; new amount ≥ Made + Approved |
+| Delete Expense | every Payment on it is pending (they're deleted with it) |
+| Edit Bank Account | balance only; may make the Available balance negative |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Every refusal returns HTTP 400 with a `message`, and the page shows it.
+
+## Code layout
+
+- `app/lib/domain/`: every business rule. `expense.ts` (sections, amounts, Expense actions), `payment.ts` (the Payment lifecycle), `balance.ts` (Available balance, Bank Accounts), `locks.ts` (row locks).
+- `app/api/<module>/<action>/route.ts`: thin route handlers. Each one checks the session, validates the body, calls one domain function, and maps errors to a status: invalid input or a refused rule → 400, not signed in → 401, another Company's record → 404, anything else → 500.
+- `app/bank-accounts/`, `app/expenses/`, `app/login/`: plain-HTML pages that call the API.
+
+Each Payment step runs in one transaction and locks rows in a fixed order (the Company's Bank Accounts, then the Expense, then the Payment), then re-reads the Payment before checking it. Two requests acting on the same Payment can't both succeed, and two Approvals can't spend the same money.
+
+## API
+
+All routes need the auth cookie (401 otherwise). Records belonging to another Company return 404. Mutations are `POST` with a JSON body; other methods return 405.
+
+| Route | Body | Purpose |
+|---|---|---|
+| `POST /api/auth/register` | `{ name, email, password }` | Create a Company |
+| `POST /api/auth/login` | `{ email, password }` | Sign in (sets the cookie) |
+| `POST /api/auth/logout` | | Sign out |
+| `GET /api/auth/me` | | The signed-in Company |
+| `GET /api/bank_accounts/get` | | Bank Accounts and the Available balance |
+| `POST /api/bank_accounts/edit` | `{ id, balance }` | Edit a balance |
+| `GET /api/expenses/get` | | Expenses with section, amounts and allowed actions; Canceled Payments; Available balance |
+| `POST /api/expenses/add` | `{ description, supplier, amount, date }` | Create an Expense |
+| `POST /api/expenses/edit` | `{ id, description, supplier, amount, date }` | Edit an Expense |
+| `POST /api/expenses/delete` | `{ id }` | Delete an Expense |
+| `POST /api/payments/add` | `{ expenseId, amount }` | Pay |
+| `POST /api/payments/edit` | `{ id, amount }` | Edit a pending amount |
+| `POST /api/payments/delete` | `{ id }` | Delete a pending Payment |
+| `POST /api/payments/approve` | `{ id }` | Approve |
+| `POST /api/payments/make` | `{ id, bankAccountId }` | Make from a Bank Account |
+| `POST /api/payments/cancel` | `{ id }` | Cancel |
+| `GET /api/health` | | Database check |
+
+Amounts are strings with up to two decimals (`"125.50"`) and are handled as decimals throughout, never floats.
+
+## Deploy
+
+Any Node host with Postgres works (for example Vercel + Neon, or Render + Render Postgres).
+
+- **Environment:** `DATABASE_URL`, `JWT_SECRET`
+- **Build:** `yarn install && yarn prisma generate && yarn db:deploy && yarn db:seed && yarn build`
+- **Start:** `yarn start`
