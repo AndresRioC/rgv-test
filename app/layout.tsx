@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import LogoutButton from "./components/LogoutButton";
+import NavBar from "./components/NavBar";
 
 export const metadata: Metadata = {
   title: "Expense and Payment tracker",
@@ -11,21 +10,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en">
       <body>
-        <header>
-          <nav>
-            <ul>
-              <li>
-                <Link href="/bank-accounts">Bank Accounts</Link>
-              </li>
-              <li>
-                <Link href="/expenses">Expenses</Link>
-              </li>
-              <li>
-                <LogoutButton />
-              </li>
-            </ul>
-          </nav>
-        </header>
+        <NavBar />
         <main>{children}</main>
       </body>
     </html>
