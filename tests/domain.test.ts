@@ -5,6 +5,9 @@ import {
   approvePayment,
   availableBalance,
   cancelPayment,
+  createBankAccount,
+  deleteBankAccount,
+  listBankAccounts,
   deleteExpense,
   deletePayment,
   editPayment,
@@ -386,12 +389,71 @@ describe("editing and deleting an Expense", () => {
 });
 
 describe("Bank Accounts", () => {
+  it("adds a Bank Account that counts toward the Available balance", async () => {
+    const c = await company("100.00");
+    const account = await createBankAccount(c.id, {
+      name: "Payroll",
+      accountNumber: "0004-PAY",
+      balance: "250.50",
+    });
+    expect(account).toMatchObject({ name: "Payroll", accountNumber: "0004-PAY", balance: "250.50" });
+    expect((await availableBalance(c.id)).toFixed(2)).toBe("350.50");
+  });
+
+  it("starts a new Bank Account at 0.00 when no balance is given", async () => {
+    const c = await company();
+    const account = await createBankAccount(c.id, { name: "Reserve", accountNumber: "0005-RES" });
+    expect(account.balance).toBe("0.00");
+  });
+
+  it("refuses a new Bank Account without a name or with a bad balance", async () => {
+    const c = await company();
+    await expectRefused(
+      createBankAccount(c.id, { name: " ", accountNumber: "0006" }),
+      "Name is required.",
+    );
+    await expectRefused(
+      createBankAccount(c.id, { name: "Bad", accountNumber: "0007", balance: "12.345" }),
+      "Balance must be a number with at most two decimals.",
+    );
+  });
+
   it("lets a balance drop so the Available balance goes negative", async () => {
     const c = await company("100.00");
     const e = await expense(c.id);
     await approved(c.id, e.id, "80.00");
     await updateBankAccountBalance(c.id, c.accounts[0].id, "50.00");
     expect((await availableBalance(c.id)).toFixed(2)).toBe("-30.00");
+  });
+
+  it("deletes a Bank Account with no Made Payments, even if that leaves a shortfall", async () => {
+    const c = await company("100.00", "50.00");
+    const e = await expense(c.id);
+    await approved(c.id, e.id, "120.00");
+    await deleteBankAccount(c.id, c.accounts[0].id);
+    const { bankAccounts } = await listBankAccounts(c.id);
+    expect(bankAccounts.map((a) => a.id)).toEqual([c.accounts[1].id]);
+    expect((await availableBalance(c.id)).toFixed(2)).toBe("-70.00");
+  });
+
+  it("refuses to delete a Bank Account that paid a Made Payment", async () => {
+    const c = await company("100.00", "50.00");
+    const e = await expense(c.id);
+    await made(c.id, e.id, "40.00", c.accounts[0].id);
+    const { bankAccounts } = await listBankAccounts(c.id);
+    expect(bankAccounts.map((a) => a.canDelete)).toEqual([false, true]);
+    await expectRefused(
+      deleteBankAccount(c.id, c.accounts[0].id),
+      "This Bank Account has Made Payments and can't be deleted.",
+    );
+  });
+
+  it("does not delete another Company's Bank Account", async () => {
+    const mine = await company("100.00");
+    const other = await company("100.00");
+    await expect(deleteBankAccount(mine.id, other.accounts[0].id)).rejects.toMatchObject({
+      name: "NotFound",
+    });
   });
 
   it("does not find another Company's Bank Account", async () => {

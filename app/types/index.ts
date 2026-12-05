@@ -27,6 +27,7 @@ export interface BankAccountView {
   name: string;
   accountNumber: string;
   balance: string;
+  canDelete: boolean;
 }
 
 export interface PaymentView {
