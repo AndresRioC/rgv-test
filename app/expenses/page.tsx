@@ -1,20 +1,148 @@
-import Link from "next/link";
+"use client";
 
-export function generateStaticParams() {}
+import { useCallback, useEffect, useState } from "react";
+import { useApi } from "../lib/client";
+import {
+  SECTION_LABELS,
+  SECTION_ORDER,
+  type BankAccountsResponse,
+  type ExpensesResponse,
+  type Section,
+} from "../types";
+import AvailableBalance from "../components/AvailableBalance";
+import Message, { Notice } from "../components/Message";
+import ExpenseForm from "./components/ExpenseForm";
+import ExpenseRow from "./components/ExpenseRow";
 
-export default function Page() {
+type Tab = Section | "CANCELED";
+
+export default function ExpensesPage() {
+  const callApi = useApi();
+  const [data, setData] = useState<ExpensesResponse | null>(null);
+  const [accounts, setAccounts] = useState<BankAccountsResponse["bankAccounts"]>([]);
+  const [tab, setTab] = useState<Tab>("PENDING_APPROVAL");
+  const [notice, setNotice] = useState<Notice>(null);
+
+  const load = useCallback(
+    () =>
+      Promise.all([
+        callApi<ExpensesResponse>("/api/expenses/get"),
+        callApi<BankAccountsResponse>("/api/bank_accounts/get"),
+      ]).then(([expenses, bankAccounts]) => {
+        if (expenses.ok) setData(expenses.data);
+        else setNotice({ kind: "error", text: expenses.message });
+        if (bankAccounts.ok) setAccounts(bankAccounts.data.bankAccounts);
+      }),
+    [callApi],
+  );
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  /** Calls one action route, shows its message, and reloads the page data. */
+  const run = useCallback(
+    async (path: string, body: Record<string, unknown>) => {
+      const result = await callApi(path, body);
+      setNotice(
+        result.ok
+          ? { kind: "info", text: result.data.message }
+          : { kind: "error", text: result.message },
+      );
+      if (result.ok) await load();
+      return result.ok;
+    },
+    [callApi, load],
+  );
+
+  if (!data) {
+    return (
+      <>
+        <h1>Expenses</h1>
+        <Message notice={notice} />
+        <p>Loading…</p>
+      </>
+    );
+  }
+
+  const count = (s: Section) => data.expenses.filter((e) => e.section === s).length;
+  const shown = data.expenses.filter((e) => e.section === tab);
+
   return (
-    <html>
-      <body>
-        <nav>
-          <ul>
-            <Link href="/">Home</Link>
-            <Link href="/expenses">Expenses</Link>
-            <Link href="/bank_accounts">Bank Accounts</Link>
-          </ul>
-        </nav>
-        <h1>Hello, Expenses Page!</h1>
-      </body>
-    </html>
+    <>
+      <h1>Expenses</h1>
+      <AvailableBalance amount={data.availableBalance} />
+      <Message notice={notice} />
+
+      <h2>New Expense</h2>
+      <ExpenseForm submitLabel="Add Expense" onSubmit={(fields) => run("/api/expenses/add", { ...fields })} />
+
+      <nav aria-label="Sections">
+        {SECTION_ORDER.map((s) => (
+          <button key={s} type="button" onClick={() => setTab(s)} aria-pressed={tab === s}>
+            {SECTION_LABELS[s]} ({count(s)})
+          </button>
+        ))}
+        <button type="button" onClick={() => setTab("CANCELED")} aria-pressed={tab === "CANCELED"}>
+          Canceled Payments ({data.canceledPayments.length})
+        </button>
+      </nav>
+
+      {tab === "CANCELED" ? (
+        <section>
+          <h2>Canceled Payments</h2>
+          {data.canceledPayments.length === 0 ? (
+            <p>No Canceled Payments.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Payment</th>
+                  <th>Expense</th>
+                  <th>Amount</th>
+                  <th>Canceled at</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.canceledPayments.map((p) => (
+                  <tr key={p.id}>
+                    <td>#{p.id}</td>
+                    <td>{p.expenseDescription}</td>
+                    <td>{p.amount}</td>
+                    <td>{new Date(p.updatedAt).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      ) : (
+        <section>
+          <h2>{SECTION_LABELS[tab]}</h2>
+          {shown.length === 0 ? (
+            <p>No Expenses in this section.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Description</th>
+                  <th>Supplier</th>
+                  <th>Amount</th>
+                  <th>Outstanding</th>
+                  <th>Payments</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((expense) => (
+                  <ExpenseRow key={expense.id} expense={expense} bankAccounts={accounts} run={run} />
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
+    </>
   );
 }

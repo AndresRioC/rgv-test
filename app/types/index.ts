@@ -1,3 +1,6 @@
+// Shapes the API sends to the pages. Money travels as a string with two
+// decimals ("1250.00") so it never passes through a float.
+
 export interface User {
   id: number;
   name: string;
@@ -6,21 +9,63 @@ export interface User {
   updatedAt: Date;
 }
 
-export interface Expense {
+export type PaymentStatus = "PENDING" | "APPROVED" | "MADE" | "CANCELED";
+
+export type Section = "PENDING_APPROVAL" | "APPROVED" | "PARTIALLY_PAID" | "PAID";
+
+export const SECTION_LABELS: Record<Section, string> = {
+  PENDING_APPROVAL: "Pending approval",
+  APPROVED: "Approved",
+  PARTIALLY_PAID: "Partially paid",
+  PAID: "Paid",
+};
+
+export const SECTION_ORDER: Section[] = ["PENDING_APPROVAL", "APPROVED", "PARTIALLY_PAID", "PAID"];
+
+export interface BankAccountView {
   id: number;
-  userId: number;
-  amount: number;
-  payment: number;
-  description: string;
-  createdAt: Date;
-  updatedAt: Date;
+  name: string;
+  accountNumber: string;
+  balance: string;
 }
 
-export interface BankAccount {
+export interface PaymentView {
   id: number;
-  userId: number;
-  accountNumber: string;
-  bankName: string;
-  createdAt: Date;
-  updatedAt: Date;
+  expenseId: number;
+  amount: string;
+  status: PaymentStatus;
+  bankAccountName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExpenseView {
+  id: number;
+  description: string;
+  supplier: string;
+  amount: string;
+  date: string; // YYYY-MM-DD
+  payments: PaymentView[];
+  section: Section;
+  outstandingAmount: string;
+  minimumAmount: string;
+  activePayment: PaymentView | null;
+  canEdit: boolean;
+  canDelete: boolean;
+  canPay: boolean;
+}
+
+export interface CanceledPaymentView extends PaymentView {
+  expenseDescription: string;
+}
+
+export interface ExpensesResponse {
+  expenses: ExpenseView[];
+  canceledPayments: CanceledPaymentView[];
+  availableBalance: string;
+}
+
+export interface BankAccountsResponse {
+  bankAccounts: BankAccountView[];
+  availableBalance: string;
 }
