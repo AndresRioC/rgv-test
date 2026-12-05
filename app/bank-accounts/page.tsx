@@ -32,6 +32,13 @@ export default function BankAccountsPage() {
     if (result.ok) await load();
   }
 
+  async function deleteAccount(id: number, name: string) {
+    if (!window.confirm(`Delete the Bank Account "${name}"?`)) return;
+    const result = await callApi("/api/bank_accounts/delete", { id });
+    setNotice(result.ok ? { kind: "info", text: result.data.message } : { kind: "error", text: result.message });
+    if (result.ok) await load();
+  }
+
   async function addAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formElement = event.currentTarget;
@@ -64,6 +71,7 @@ export default function BankAccountsPage() {
                 <th>Account number</th>
                 <th>Balance</th>
                 <th>Edit balance</th>
+                <th>Delete</th>
               </tr>
             </thead>
             <tbody>
@@ -85,6 +93,15 @@ export default function BankAccountsPage() {
                       />
                       <button type="submit">Save</button>
                     </form>
+                  </td>
+                  <td>
+                    {account.canDelete ? (
+                      <button type="button" onClick={() => deleteAccount(account.id, account.name)}>
+                        Delete
+                      </button>
+                    ) : (
+                      "Has Made Payments"
+                    )}
                   </td>
                 </tr>
               ))}

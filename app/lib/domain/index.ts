@@ -4,6 +4,7 @@ export { Refused, NotFound } from "./errors";
 export {
   availableBalance,
   createBankAccount,
+  deleteBankAccount,
   listBankAccounts,
   updateBankAccountBalance,
 } from "./balance";

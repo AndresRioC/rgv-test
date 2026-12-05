@@ -1,7 +1,8 @@
+import { Prisma, type BankAccount } from "@prisma/client";
 import { prisma } from "../db";
-import { NotFound } from "./errors";
+import { NotFound, Refused } from "./errors";
 import { requireText } from "./text";
-import { Db } from "./locks";
+import { Db, lockBankAccounts } from "./locks";
 import { Decimal, ZERO, formatMoney, parseMoney } from "./money";
 import type { BankAccountView } from "@/app/types";
 
@@ -20,17 +21,39 @@ export async function availableBalance(companyId: number, db: Db = prisma): Prom
   return (accounts._sum.balance ?? ZERO).minus(approved._sum.amount ?? ZERO);
 }
 
+// ---------------------------------------------------------------------------
+// Deleting. A Bank Account that paid a Made Payment keeps the record of where
+// that money came from, so it can't be deleted (the database restricts it too).
+// Payments only point at a Bank Account once they are Made.
+// ---------------------------------------------------------------------------
+
+export function checkCanDeleteBankAccount(madePaymentCount: number): string | null {
+  if (madePaymentCount > 0) {
+    return "This Bank Account has Made Payments and can't be deleted.";
+  }
+  return null;
+}
+
+function bankAccountView(account: BankAccount, madePaymentCount: number): BankAccountView {
+  return {
+    id: account.id,
+    name: account.name,
+    accountNumber: account.accountNumber,
+    balance: formatMoney(account.balance),
+    canDelete: checkCanDeleteBankAccount(madePaymentCount) === null,
+  };
+}
+
 export async function listBankAccounts(companyId: number) {
   const [accounts, available] = await Promise.all([
-    prisma.bankAccount.findMany({ where: { ownerId: companyId }, orderBy: { id: "asc" } }),
+    prisma.bankAccount.findMany({
+      where: { ownerId: companyId },
+      include: { _count: { select: { payments: true } } },
+      orderBy: { id: "asc" },
+    }),
     availableBalance(companyId),
   ]);
-  const bankAccounts: BankAccountView[] = accounts.map((a) => ({
-    id: a.id,
-    name: a.name,
-    accountNumber: a.accountNumber,
-    balance: formatMoney(a.balance),
-  }));
+  const bankAccounts = accounts.map((a) => bankAccountView(a, a._count.payments));
   return { bankAccounts, availableBalance: formatMoney(available) };
 }
 
@@ -53,12 +76,7 @@ export async function createBankAccount(companyId: number, input: BankAccountInp
           : parseMoney(input.balance, "Balance"),
     },
   });
-  return {
-    id: account.id,
-    name: account.name,
-    accountNumber: account.accountNumber,
-    balance: formatMoney(account.balance),
-  } satisfies BankAccountView;
+  return bankAccountView(account, 0);
 }
 
 /** Only the balance can change. A lower balance may make the Available balance negative. */
@@ -69,4 +87,32 @@ export async function updateBankAccountBalance(companyId: number, id: number, ba
     data: { balance: newBalance },
   });
   if (count === 0) throw new NotFound("Bank Account");
+}
+
+/**
+ * Deletes a Bank Account with no Made Payments. Its balance leaves the
+ * Available balance, which may go negative (a shortfall), as with a balance edit.
+ */
+export async function deleteBankAccount(companyId: number, id: number) {
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Same first lock as every Payment step, so a Make can't debit this
+      // account while it is being deleted.
+      await lockBankAccounts(tx, companyId);
+      const account = await tx.bankAccount.findFirst({
+        where: { id, ownerId: companyId },
+        include: { _count: { select: { payments: true } } },
+      });
+      if (!account) throw new NotFound("Bank Account");
+      const refusal = checkCanDeleteBankAccount(account._count.payments);
+      if (refusal) throw new Refused(refusal);
+      await tx.bankAccount.delete({ where: { id } });
+    });
+  } catch (error) {
+    // Safety net: the database's restrict rule rejected the delete.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      throw new Refused(checkCanDeleteBankAccount(1)!);
+    }
+    throw error;
+  }
 }

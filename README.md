@@ -50,6 +50,7 @@ The tests run against a separate database: `TEST_DATABASE_URL` if set, otherwise
 | Delete Expense | every Payment on it is pending (they're deleted with it) |
 | Add Bank Account | name and account number required; balance defaults to 0.00 |
 | Edit Bank Account | balance only; may make the Available balance negative |
+| Delete Bank Account | it has no Made Payments; may make the Available balance negative |
 
 Every refusal returns HTTP 400 with a `message`, and the page shows it.
 
@@ -74,6 +75,7 @@ All routes need the auth cookie (401 otherwise). Records belonging to another Co
 | `GET /api/bank_accounts/get` | | Bank Accounts and the Available balance |
 | `POST /api/bank_accounts/add` | `{ name, accountNumber, balance? }` | Add a Bank Account (balance defaults to 0.00) |
 | `POST /api/bank_accounts/edit` | `{ id, balance }` | Edit a balance |
+| `POST /api/bank_accounts/delete` | `{ id }` | Delete a Bank Account with no Made Payments |
 | `GET /api/expenses/get` | | Expenses with section, amounts and allowed actions; Canceled Payments; Available balance |
 | `POST /api/expenses/add` | `{ description, supplier, amount, date }` | Create an Expense |
 | `POST /api/expenses/edit` | `{ id, description, supplier, amount, date }` | Edit an Expense |
