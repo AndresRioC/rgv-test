@@ -1,5 +1,6 @@
 import { prisma } from "../db";
 import { NotFound } from "./errors";
+import { requireText } from "./text";
 import { Db } from "./locks";
 import { Decimal, ZERO, formatMoney, parseMoney } from "./money";
 import type { BankAccountView } from "@/app/types";
@@ -31,6 +32,33 @@ export async function listBankAccounts(companyId: number) {
     balance: formatMoney(a.balance),
   }));
   return { bankAccounts, availableBalance: formatMoney(available) };
+}
+
+export interface BankAccountInput {
+  name?: unknown;
+  accountNumber?: unknown;
+  balance?: unknown;
+}
+
+/** Adds a Bank Account to the Company. The balance defaults to 0.00. */
+export async function createBankAccount(companyId: number, input: BankAccountInput) {
+  const account = await prisma.bankAccount.create({
+    data: {
+      ownerId: companyId,
+      name: requireText(input.name, "Name"),
+      accountNumber: requireText(input.accountNumber, "Account number", 50),
+      balance:
+        input.balance === undefined || input.balance === ""
+          ? ZERO
+          : parseMoney(input.balance, "Balance"),
+    },
+  });
+  return {
+    id: account.id,
+    name: account.name,
+    accountNumber: account.accountNumber,
+    balance: formatMoney(account.balance),
+  } satisfies BankAccountView;
 }
 
 /** Only the balance can change. A lower balance may make the Available balance negative. */

@@ -9,6 +9,16 @@ import {
 import { expect } from "vitest";
 
 export async function resetDatabase() {
+  // Last line of defence: never empty a database other than the test one.
+  const [{ current_database: connected }] = await prisma.$queryRaw<
+    { current_database: string }[]
+  >`SELECT current_database()`;
+  const expected = process.env.EXPECTED_TEST_DATABASE;
+  if (!expected || connected !== expected) {
+    throw new Error(
+      `Refusing to empty "${connected}": tests must run against "${expected ?? "a test database"}".`,
+    );
+  }
   await prisma.$executeRawUnsafe(
     "TRUNCATE payments, expenses, bank_accounts, users RESTART IDENTITY CASCADE",
   );

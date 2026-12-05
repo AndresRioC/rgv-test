@@ -4,6 +4,7 @@ import { availableBalance } from "./balance";
 import { NotFound, Refused } from "./errors";
 import { lockExpense } from "./locks";
 import { Decimal, formatMoney, parseMoney, requirePositive, sum } from "./money";
+import { requireText } from "./text";
 import type {
   CanceledPaymentView,
   ExpenseView,
@@ -100,12 +101,6 @@ export interface ExpenseInput {
   supplier?: unknown;
   amount?: unknown;
   date?: unknown;
-}
-
-function requireText(value: unknown, label: string): string {
-  if (typeof value !== "string" || value.trim() === "") throw new Refused(`${label} is required.`);
-  if (value.trim().length > 200) throw new Refused(`${label} must be at most 200 characters.`);
-  return value.trim();
 }
 
 function parseDate(value: unknown): Date {
