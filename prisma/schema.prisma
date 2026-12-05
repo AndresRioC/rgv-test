@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           Int           @id @default(autoincrement())
+  email        String        @unique @db.VarChar(254)
+  name         String        @db.VarChar(200)    
+  password     String
+  tokenVersion Int           @default(0) @map("token_version")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  bankAccounts BankAccount[]
+  expenses     Expense[]
+
+  @@map("users")
+}
+
+model BankAccount {
+  id            Int       @id @default(autoincrement())
+  ownerId       Int       @map("owner_id")
+  owner         User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name          String    @db.VarChar(200)
+  accountNumber String    @map("account_number") @db.VarChar(50)
+  balance       Decimal   @default(0) @db.Decimal(12, 2)
+  payments      Payment[]
+
+  @@index([ownerId])
+  @@map("bank_accounts")
+}
+
+model Expense {
+  id          Int       @id @default(autoincrement())
+  ownerId     Int       @map("owner_id")
+  owner       User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  description String    @db.VarChar(200)
+  supplier    String    @db.VarChar(200)
+  amount      Decimal   @db.Decimal(12, 2)
+  date        DateTime  @db.Date
+  payments    Payment[]
+
+  @@index([ownerId])
+  @@map("expenses")
+}
+
+enum PaymentStatus {
+  PENDING  @map("pending")
+  APPROVED @map("approved")
+  MADE     @map("made")
+  CANCELED @map("canceled")
+
+  @@map("payment_status")
+}
+
+model Payment {
+  id            Int           @id @default(autoincrement())
+  expenseId     Int           @map("expense_id")
+  expense       Expense       @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  amount        Decimal       @db.Decimal(12, 2)
+  status        PaymentStatus @default(PENDING)
+  bankAccountId Int?          @map("bank_account_id")
+  bankAccount   BankAccount?  @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@index([expenseId])
+  @@index([bankAccountId])
+  @@map("payments")
+}
