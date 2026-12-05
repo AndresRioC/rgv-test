@@ -32,6 +32,22 @@ export default function BankAccountsPage() {
     if (result.ok) await load();
   }
 
+  async function addAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const result = await callApi("/api/bank_accounts/add", {
+      name: form.get("name"),
+      accountNumber: form.get("accountNumber"),
+      balance: form.get("balance"),
+    });
+    setNotice(result.ok ? { kind: "info", text: result.data.message } : { kind: "error", text: result.message });
+    if (result.ok) {
+      formElement.reset();
+      await load();
+    }
+  }
+
   return (
     <>
       <h1>Bank Accounts</h1>
@@ -75,6 +91,21 @@ export default function BankAccountsPage() {
             </tbody>
           </table>
           {data.bankAccounts.length === 0 && <p>No Bank Accounts yet.</p>}
+
+          <h2>Add a Bank Account</h2>
+          <form onSubmit={addAccount}>
+            <label>
+              Name <input name="name" maxLength={200} required />
+            </label>{" "}
+            <label>
+              Account number <input name="accountNumber" maxLength={50} required />
+            </label>{" "}
+            <label>
+              Opening balance{" "}
+              <input name="balance" type="number" step="0.01" placeholder="0.00" />
+            </label>{" "}
+            <button type="submit">Add Bank Account</button>
+          </form>
         </>
       )}
     </>
