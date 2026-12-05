@@ -428,7 +428,7 @@ describe("Bank Accounts", () => {
 
   it("deletes a Bank Account with no Made Payments, even if that leaves a shortfall", async () => {
     const c = await company("100.00", "50.00");
-    const e = await expense(c.id);
+    const e = await expense(c.id, "150.00");
     await approved(c.id, e.id, "120.00");
     await deleteBankAccount(c.id, c.accounts[0].id);
     const { bankAccounts } = await listBankAccounts(c.id);
