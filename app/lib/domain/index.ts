@@ -11,9 +11,11 @@ export {
 } from "./balance";
 export {
   activePayment,
+  canCancel,
   canDelete,
   canEdit,
   canPay,
+  cancelExpense,
   createExpense,
   deleteExpense,
   listExpenses,

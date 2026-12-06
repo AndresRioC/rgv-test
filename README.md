@@ -29,13 +29,13 @@ The tests run against a separate database: `TEST_DATABASE_URL` if set, otherwise
 | Term | Meaning |
 |---|---|
 | **Company** | The organization that signs in (the `User` model). It sees only its own data. |
-| **Expense** | A cost the Company incurred: description, supplier, amount (above 0), date. |
+| **Expense** | A cost the Company incurred: description, supplier, amount (above 0), date. It can be Canceled once; a Canceled Expense is final. |
 | **Payment** | Money paid toward one Expense: pending → Approved → Made or Canceled. |
 | **Active Payment** | A pending or Approved Payment. An Expense has at most one; the database enforces this with a partial unique index. |
 | **Available balance** | Sum of the Company's Bank Account balances minus its Approved Payments. It may be negative (a shortfall). |
 | **Outstanding amount** | The Expense amount minus its Made Payments. |
 
-**Sections.** Each Expense sits in the first section that applies: **Paid** (Made Payments cover the amount), **Approved** (it has an Approved Payment), **Partially paid** (some Made, some still outstanding), **Pending approval** (anything else). Canceled Payments are a separate list.
+**Sections.** Each Expense sits in the first section that applies: **Canceled** (the Expense was Canceled), **Paid** (Made Payments cover the amount), **Approved** (it has an Approved Payment), **Partially paid** (some Made, some still outstanding), **Pending approval** (anything else). Canceled Payments are a separate list.
 
 ## Rules
 
@@ -47,8 +47,9 @@ The tests run against a separate database: `TEST_DATABASE_URL` if set, otherwise
 | Approve Payment | pending; amount ≤ Outstanding amount; amount ≤ Available balance |
 | Make | Approved; the Bank Account is the Company's own and its balance alone covers the amount |
 | Cancel | Approved. Releases the hold, changes no balance, final |
-| Edit Expense | not Paid; new amount ≥ Made + Approved |
-| Delete Expense | every Payment on it is pending (they're deleted with it) |
+| Edit Expense | not Paid, not Canceled; new amount ≥ Made + Approved |
+| Delete Expense | not Canceled; every Payment on it is pending (they're deleted with it) |
+| Cancel Expense | not Paid and not already Canceled. Its Active Payment is Canceled with it (releasing any hold); Made Payments stay. Final: a Canceled Expense can't be edited, deleted, approved or paid |
 | Add Bank Account | name required; balance defaults to 0.00 |
 | Edit Bank Account | balance only; may make the Available balance negative |
 | Delete Bank Account | it has no Made Payments; may make the Available balance negative |
@@ -88,6 +89,7 @@ All routes need the auth cookie (401 otherwise). Records belonging to another Co
 | `POST /api/expenses/edit` | `{ id, description, supplier, amount, date }` | Edit an Expense |
 | `POST /api/expenses/delete` | `{ id }` | Delete an Expense |
 | `POST /api/expenses/approve` | `{ id, amount }` | Approve in one step: creates an Approved Payment |
+| `POST /api/expenses/cancel` | `{ id }` | Cancel an Expense (final); cancels its Active Payment too |
 | `POST /api/payments/add` | `{ expenseId, amount }` | Pay: a pending Payment (two-step flow; the page uses `expenses/approve`) |
 | `POST /api/payments/edit` | `{ id, amount }` | Edit a pending amount |
 | `POST /api/payments/delete` | `{ id }` | Delete a pending Payment |

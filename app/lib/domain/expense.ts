@@ -2,7 +2,7 @@ import type { BankAccount, Expense, Payment } from "@prisma/client";
 import { prisma } from "../db";
 import { availableBalance } from "./balance";
 import { NotFound, Refused } from "./errors";
-import { lockExpense } from "./locks";
+import { lockBankAccounts, lockExpense } from "./locks";
 import { Decimal, formatMoney, parseMoney, requirePositive, sum } from "./money";
 import { requireText } from "./text";
 import type {
@@ -43,8 +43,9 @@ export function activePayment(expense: ExpenseWithPayments): Payment | null {
   return expense.payments.find((p) => p.status === "PENDING" || p.status === "APPROVED") ?? null;
 }
 
-/** The first section that applies wins. */
+/** The first section that applies wins. A Canceled Expense stays Canceled. */
 export function section(expense: ExpenseWithPayments): Section {
+  if (expense.canceledAt) return "CANCELED";
   const made = madeAmount(expense);
   if (made.gte(expense.amount)) return "PAID";
   if (expense.payments.some((p) => p.status === "APPROVED")) return "APPROVED";
@@ -58,7 +59,10 @@ export function section(expense: ExpenseWithPayments): Section {
 // the page, so every rule and its message is written exactly once.
 // ---------------------------------------------------------------------------
 
+const CANCELED_MESSAGE = "A Canceled Expense is final and can't be changed.";
+
 export function checkCanEdit(expense: ExpenseWithPayments): string | null {
+  if (expense.canceledAt) return CANCELED_MESSAGE;
   if (section(expense) === "PAID") return "A Paid Expense can't be edited.";
   return null;
 }
@@ -72,6 +76,7 @@ export function checkNewAmount(expense: ExpenseWithPayments, amount: Decimal): s
 }
 
 export function checkCanDelete(expense: ExpenseWithPayments): string | null {
+  if (expense.canceledAt) return CANCELED_MESSAGE;
   if (expense.payments.some((p) => p.status !== "PENDING")) {
     return "This Expense has a Made, Approved or Canceled Payment and can't be deleted.";
   }
@@ -79,14 +84,23 @@ export function checkCanDelete(expense: ExpenseWithPayments): string | null {
 }
 
 export function checkCanTakePayment(expense: ExpenseWithPayments): string | null {
+  if (expense.canceledAt) return CANCELED_MESSAGE;
   if (activePayment(expense)) return "This Expense already has an Active Payment.";
   if (section(expense) === "PAID") return "A Paid Expense can't take a new Payment.";
+  return null;
+}
+
+/** Any Expense that isn't Paid or already Canceled. */
+export function checkCanCancel(expense: ExpenseWithPayments): string | null {
+  if (expense.canceledAt) return "This Expense is already Canceled.";
+  if (section(expense) === "PAID") return "A Paid Expense can't be Canceled.";
   return null;
 }
 
 export const canEdit = (e: ExpenseWithPayments) => checkCanEdit(e) === null;
 export const canDelete = (e: ExpenseWithPayments) => checkCanDelete(e) === null;
 export const canPay = (e: ExpenseWithPayments) => checkCanTakePayment(e) === null;
+export const canCancel = (e: ExpenseWithPayments) => checkCanCancel(e) === null;
 
 export function refuseIf(message: string | null): void {
   if (message) throw new Refused(message);
@@ -157,6 +171,29 @@ export async function deleteExpense(companyId: number, expenseId: number) {
   });
 }
 
+/**
+ * Cancel an Expense. Final: nothing reactivates it. Its Active Payment, if any,
+ * is Canceled with it (releasing an Approved hold); Made Payments stay as they
+ * are. Locks the Bank Accounts first, like every step that changes the
+ * Available balance.
+ */
+export async function cancelExpense(companyId: number, expenseId: number) {
+  return prisma.$transaction(async (tx) => {
+    await lockBankAccounts(tx, companyId);
+    if (!(await lockExpense(tx, companyId, expenseId))) throw new NotFound("Expense");
+    const expense = await tx.expense.findUniqueOrThrow({
+      where: { id: expenseId },
+      include: { payments: true },
+    });
+    refuseIf(checkCanCancel(expense));
+    await tx.payment.updateMany({
+      where: { expenseId, status: { in: ["PENDING", "APPROVED"] } },
+      data: { status: "CANCELED" },
+    });
+    return tx.expense.update({ where: { id: expenseId }, data: { canceledAt: new Date() } });
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Main page: one query for every Expense with its Payments and their Bank
 // Accounts, then every value is computed from those loaded lists.
@@ -208,6 +245,8 @@ export async function listExpenses(companyId: number): Promise<ExpensesResponse>
       canEdit: canEdit(expense),
       canDelete: canDelete(expense),
       canPay: canPay(expense),
+      canCancel: canCancel(expense),
+      canceledAt: expense.canceledAt?.toISOString() ?? null,
     };
   });
 

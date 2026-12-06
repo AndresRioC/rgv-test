@@ -33,6 +33,7 @@ erDiagram
         varchar supplier
         decimal amount "12,2, above 0"
         date date
+        timestamp canceled_at "null unless Canceled; final"
     }
     payments {
         int id PK
