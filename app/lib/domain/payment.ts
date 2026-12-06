@@ -173,13 +173,3 @@ export async function makePayment(companyId: number, paymentId: number, bankAcco
     });
   });
 }
-
-/** Cancel: releases the hold. Final, and changes no balance. */
-export async function cancelPayment(companyId: number, paymentId: number) {
-  return withLockedPayment(companyId, paymentId, async (tx, payment) => {
-    if (payment.status !== "APPROVED") {
-      throw new Refused("Only an Approved Payment can be Canceled.");
-    }
-    return tx.payment.update({ where: { id: paymentId }, data: { status: "CANCELED" } });
-  });
-}

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../lib/client";
-import { money } from "../lib/format";
 import {
   SECTION_LABELS,
   SECTION_ORDER,
@@ -102,43 +101,13 @@ export default function ExpensesPage() {
   const inSection = (s: Section) =>
     data?.expenses.filter((e) => e.section === s) ?? [];
   const plural = (n: number) => `${n} Expense${n === 1 ? "" : "s"}`;
-  const shown = data?.expenses.filter((e) => e.section === tab) ?? [];
-
-  /**
-   * The «Canceled» tab lists every cancelation, newest first: each Canceled
-   * Expense and each Canceled Payment (including one Canceled with its Expense).
-   */
-  const cancelations = data
-    ? [
-        ...data.expenses
-          .filter((e) => e.canceledAt)
-          .map((e) => ({
-            key: `expense-${e.id}`,
-            kind: "Expense",
-            description: e.description,
-            supplier: e.supplier,
-            amount: e.amount,
-            at: e.canceledAt as string,
-            note: e.payments.some((p) => p.status === "MADE")
-              ? "Its Made Payments were kept"
-              : "",
-          })),
-        ...data.canceledPayments.map((p) => {
-          const expense = data.expenses.find((e) => e.id === p.expenseId);
-          return {
-            key: `payment-${p.id}`,
-            kind: "Payment",
-            description: p.expenseDescription,
-            supplier: expense?.supplier ?? "",
-            amount: p.amount,
-            at: p.updatedAt,
-            note: expense?.canceledAt ? "Its Expense is Canceled too" : "",
-          };
-        }),
-      ].sort((a, b) => b.at.localeCompare(a.at))
-    : [];
-  const tabCount = (s: Section) =>
-    s === "CANCELED" ? cancelations.length : count(s);
+  // «Canceled» shows the most recently Canceled first; the other tabs keep date order.
+  const shown = (data?.expenses.filter((e) => e.section === tab) ?? []).sort(
+    (a, b) =>
+      tab === "CANCELED"
+        ? (b.canceledAt ?? "").localeCompare(a.canceledAt ?? "")
+        : 0,
+  );
 
   return (
     <main className="page">
@@ -221,48 +190,13 @@ export default function ExpensesPage() {
                   onClick={() => setTab(s)}
                   aria-pressed={tab === s}
                 >
-                  {SECTION_LABELS[s]}{" "}
-                  <span className="count">{tabCount(s)}</span>
+                  {SECTION_LABELS[s]} <span className="count">{count(s)}</span>
                 </button>
               ))}
             </div>
 
             <div className="table-wrap">
-              {tab === "CANCELED" ? (
-                cancelations.length === 0 ? (
-                  <p className="empty">Nothing has been Canceled.</p>
-                ) : (
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Canceled</th>
-                        <th>Expense</th>
-                        <th className="right">Amount</th>
-                        <th>Canceled at</th>
-                        <th>Note</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {cancelations.map((c) => (
-                        <tr key={c.key}>
-                          <td>
-                            <span className="badge badge-canceled">
-                              {c.kind}
-                            </span>
-                          </td>
-                          <td>
-                            <div className="title">{c.description}</div>
-                            <div className="muted small">{c.supplier}</div>
-                          </td>
-                          <td className="right num">{money(c.amount)}</td>
-                          <td>{new Date(c.at).toLocaleString()}</td>
-                          <td className="muted small">{c.note}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )
-              ) : shown.length === 0 ? (
+              {shown.length === 0 ? (
                 <p className="empty">No Expenses in {SECTION_LABELS[tab]}.</p>
               ) : (
                 <table className="table">

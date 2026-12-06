@@ -54,7 +54,7 @@ erDiagram
 | Deleting a Company deletes its data | `bank_accounts.owner_id` and `expenses.owner_id` are `ON DELETE CASCADE`. |
 | Deleting an Expense deletes its Payments | `payments.expense_id` is `ON DELETE CASCADE`. The app only allows it when every Payment is pending. |
 | A Bank Account that paid a Made Payment can't be deleted | `payments.bank_account_id` is `ON DELETE RESTRICT`. The app refuses first with a message. |
-| Only known states | `payments.status` is the enum `payment_status` (`pending`, `approved`, `made`, `canceled`). |
+| Only known states | `payments.status` is the enum `payment_status` (`pending`, `approved`, `made`, `canceled`). A Payment is only `canceled` together with its Expense. |
 | Exact money | Every amount and balance is `DECIMAL(12,2)`; the app handles them as decimals, never floats. |
 | Unique login | `users.email` is unique. |
 

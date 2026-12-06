@@ -7,7 +7,6 @@ import {
   availableBalance,
   balanceSummary,
   cancelExpense,
-  cancelPayment,
   createBankAccount,
   deleteBankAccount,
   listBankAccounts,
@@ -24,7 +23,6 @@ import {
 import {
   approved,
   balanceOf,
-  canceled,
   company,
   expectRefused,
   expense,
@@ -90,12 +88,6 @@ describe("sections", () => {
     expect(section(await loadExpense(e.id))).toBe("PAID");
   });
 
-  it("returns Pending approval again after the only Approved Payment is Canceled", async () => {
-    const c = await company("1000.00");
-    const e = await expense(c.id);
-    await canceled(c.id, e.id, "40.00");
-    expect(section(await loadExpense(e.id))).toBe("PENDING_APPROVAL");
-  });
 });
 
 describe("Pay (add Payment)", () => {
@@ -128,13 +120,6 @@ describe("Pay (add Payment)", () => {
     expect(p.status).toBe("PENDING");
   });
 
-  it("allows a new Payment after a Cancel", async () => {
-    const c = await company("1000.00");
-    const e = await expense(c.id);
-    await canceled(c.id, e.id, "30.00");
-    const p = await addPayment(c.id, e.id, "30.00");
-    expect(p.status).toBe("PENDING");
-  });
 
   it("does not find another Company's Expense", async () => {
     const mine = await company("1000.00");
@@ -374,31 +359,11 @@ describe("Make", () => {
   });
 });
 
-describe("Cancel", () => {
-  it("releases the hold and changes no balance", async () => {
-    const c = await company("1000.00");
-    const e = await expense(c.id);
-    const p = await approved(c.id, e.id, "100.00");
-    expect((await availableBalance(c.id)).toFixed(2)).toBe("900.00");
-    await cancelPayment(c.id, p.id);
-    expect((await availableBalance(c.id)).toFixed(2)).toBe("1000.00");
-    expect(await balanceOf(c.accounts[0].id)).toBe("1000.00");
-  });
-
-  it("refuses to Cancel a Payment that isn't Approved", async () => {
-    const c = await company("1000.00");
-    const e = await expense(c.id);
-    const p = await pending(c.id, e.id, "40.00");
-    await expectRefused(cancelPayment(c.id, p.id), "Only an Approved Payment can be Canceled.");
-  });
-});
-
 describe("final states stay final", () => {
   it("never changes a Made Payment", async () => {
     const c = await company("1000.00");
     const e = await expense(c.id);
     const p = await made(c.id, e.id, "40.00", c.accounts[0].id);
-    await expectRefused(cancelPayment(c.id, p.id), "Only an Approved Payment can be Canceled.");
     await expectRefused(
       approvePayment(c.id, p.id),
       "Approval refused: only a pending Payment can be Approved.",
@@ -411,10 +376,11 @@ describe("final states stay final", () => {
     await expectRefused(deletePayment(c.id, p.id), "Only a pending Payment can be deleted.");
   });
 
-  it("never reactivates a Canceled Payment", async () => {
+  it("never reactivates a Payment Canceled with its Expense", async () => {
     const c = await company("1000.00");
     const e = await expense(c.id);
-    const p = await canceled(c.id, e.id, "40.00");
+    const p = await approved(c.id, e.id, "40.00");
+    await cancelExpense(c.id, e.id);
     await expectRefused(
       approvePayment(c.id, p.id),
       "Approval refused: only a pending Payment can be Approved.",
@@ -423,7 +389,7 @@ describe("final states stay final", () => {
       makePayment(c.id, p.id, c.accounts[0].id),
       "Make refused: only an Approved Payment can be Made.",
     );
-    await expectRefused(cancelPayment(c.id, p.id), "Only an Approved Payment can be Canceled.");
+    await expectRefused(editPayment(c.id, p.id, "1.00"), "Only a pending Payment can be edited.");
     expect(await balanceOf(c.accounts[0].id)).toBe("1000.00");
   });
 });
@@ -503,7 +469,6 @@ describe("Cancel an Expense", () => {
       canCancel: false,
     });
     expect(data.expenses[0].canceledAt).not.toBeNull();
-    expect(data.canceledPayments).toHaveLength(1);
   });
 
   it("lets only one of a concurrent Cancel and Make win", async () => {
@@ -567,7 +532,7 @@ describe("editing and deleting an Expense", () => {
 
   it("refuses to delete an Expense with an Approved, Made or Canceled Payment", async () => {
     const c = await company("1000.00");
-    const message = "This Expense has a Made, Approved or Canceled Payment and can't be deleted.";
+    const message = "This Expense has a Made or Approved Payment and can't be deleted.";
 
     const withApproved = await expense(c.id);
     await approved(c.id, withApproved.id, "10.00");
@@ -578,8 +543,12 @@ describe("editing and deleting an Expense", () => {
     await expectRefused(deleteExpense(c.id, withMade.id), message);
 
     const withCanceled = await expense(c.id);
-    await canceled(c.id, withCanceled.id, "10.00");
-    await expectRefused(deleteExpense(c.id, withCanceled.id), message);
+    await approved(c.id, withCanceled.id, "10.00");
+    await cancelExpense(c.id, withCanceled.id);
+    await expectRefused(
+      deleteExpense(c.id, withCanceled.id),
+      "A Canceled Expense is final and can't be changed.",
+    );
   });
 });
 
@@ -695,12 +664,13 @@ describe("stale copies", () => {
     expect((await availableBalance(c.id)).toFixed(2)).toBe("20.00");
   });
 
-  it("refuses a second Cancel", async () => {
+  it("lets only one of two concurrent Cancels win", async () => {
     const c = await company("1000.00");
     const e = await expense(c.id);
-    const p = await approved(c.id, e.id, "100.00");
-    await cancelPayment(c.id, p.id);
-    await expectRefused(cancelPayment(c.id, p.id), "Only an Approved Payment can be Canceled.");
+    await approved(c.id, e.id, "100.00");
+    const results = await Promise.allSettled([cancelExpense(c.id, e.id), cancelExpense(c.id, e.id)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect((await availableBalance(c.id)).toFixed(2)).toBe("1000.00");
   });
 });
 
@@ -716,11 +686,10 @@ describe("database guard", () => {
 });
 
 describe("main page data", () => {
-  it("returns sections, amounts, allowed actions and Canceled Payments", async () => {
+  it("returns sections, amounts and allowed actions", async () => {
     const c = await company("1000.00");
     const e = await expense(c.id);
     await made(c.id, e.id, "30.00", c.accounts[0].id);
-    await canceled(c.id, e.id, "10.00");
     const data = await listExpenses(c.id);
     expect(data.availableBalance).toBe("970.00");
     expect(data.expenses[0]).toMatchObject({
@@ -734,8 +703,7 @@ describe("main page data", () => {
       canCancel: true,
       canceledAt: null,
     });
-    expect(data.canceledPayments).toHaveLength(1);
-    expect(data.canceledPayments[0]).toMatchObject({ amount: "10.00", expenseDescription: "Office chairs" });
+    expect(data).not.toHaveProperty("canceledPayments");
   });
 
   it("only returns the Company's own Expenses", async () => {

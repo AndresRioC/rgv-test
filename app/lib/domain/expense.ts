@@ -6,7 +6,6 @@ import { lockBankAccounts, lockExpense } from "./locks";
 import { Decimal, formatMoney, parseMoney, requirePositive, sum } from "./money";
 import { requireText } from "./text";
 import type {
-  CanceledPaymentView,
   ExpenseView,
   ExpensesResponse,
   PaymentView,
@@ -78,7 +77,7 @@ export function checkNewAmount(expense: ExpenseWithPayments, amount: Decimal): s
 export function checkCanDelete(expense: ExpenseWithPayments): string | null {
   if (expense.canceledAt) return CANCELED_MESSAGE;
   if (expense.payments.some((p) => p.status !== "PENDING")) {
-    return "This Expense has a Made, Approved or Canceled Payment and can't be deleted.";
+    return "This Expense has a Made or Approved Payment and can't be deleted.";
   }
   return null;
 }
@@ -223,13 +222,7 @@ export async function listExpenses(companyId: number): Promise<ExpensesResponse>
     availableBalance(companyId),
   ]);
 
-  const canceledPayments: CanceledPaymentView[] = [];
   const views: ExpenseView[] = expenses.map((expense) => {
-    for (const p of expense.payments) {
-      if (p.status === "CANCELED") {
-        canceledPayments.push({ ...paymentView(p), expenseDescription: expense.description });
-      }
-    }
     const active = activePayment(expense);
     return {
       id: expense.id,
@@ -250,5 +243,5 @@ export async function listExpenses(companyId: number): Promise<ExpensesResponse>
     };
   });
 
-  return { expenses: views, canceledPayments, availableBalance: formatMoney(available) };
+  return { expenses: views, availableBalance: formatMoney(available) };
 }

@@ -65,13 +65,8 @@ export interface ExpenseView {
   canceledAt: string | null;
 }
 
-export interface CanceledPaymentView extends PaymentView {
-  expenseDescription: string;
-}
-
 export interface ExpensesResponse {
   expenses: ExpenseView[];
-  canceledPayments: CanceledPaymentView[];
   availableBalance: string;
 }
 

@@ -2,7 +2,6 @@ import { prisma } from "@/app/lib/db";
 import {
   addPayment,
   approvePayment,
-  cancelPayment,
   createExpense,
   makePayment,
 } from "@/app/lib/domain";
@@ -70,11 +69,6 @@ export async function approved(companyId: number, expenseId: number, amount: str
 export async function made(companyId: number, expenseId: number, amount: string, accountId: number) {
   const p = await approved(companyId, expenseId, amount);
   return makePayment(companyId, p.id, accountId);
-}
-
-export async function canceled(companyId: number, expenseId: number, amount: string) {
-  const p = await approved(companyId, expenseId, amount);
-  return cancelPayment(companyId, p.id);
 }
 
 export async function loadExpense(id: number) {
