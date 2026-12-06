@@ -11,16 +11,23 @@ export interface User {
 
 export type PaymentStatus = "PENDING" | "APPROVED" | "MADE" | "CANCELED";
 
-export type Section = "PENDING_APPROVAL" | "APPROVED" | "PARTIALLY_PAID" | "PAID";
+export type Section = "PENDING_APPROVAL" | "APPROVED" | "PARTIALLY_PAID" | "PAID" | "CANCELED";
 
 export const SECTION_LABELS: Record<Section, string> = {
   PENDING_APPROVAL: "Pending approval",
   APPROVED: "Approved",
   PARTIALLY_PAID: "Partially paid",
   PAID: "Paid",
+  CANCELED: "Canceled",
 };
 
-export const SECTION_ORDER: Section[] = ["PENDING_APPROVAL", "APPROVED", "PARTIALLY_PAID", "PAID"];
+export const SECTION_ORDER: Section[] = [
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "PARTIALLY_PAID",
+  "PAID",
+  "CANCELED",
+];
 
 export interface BankAccountView {
   id: number;
@@ -54,6 +61,8 @@ export interface ExpenseView {
   canEdit: boolean;
   canDelete: boolean;
   canPay: boolean;
+  canCancel: boolean;
+  canceledAt: string | null;
 }
 
 export interface CanceledPaymentView extends PaymentView {

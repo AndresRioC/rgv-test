@@ -20,11 +20,15 @@ flowchart TD
     J -- "Approve again (partial payment)" --> E
     F -- "Cancel" --> X["Payment «Canceled» (final)<br/>the hold is released"]
     X -. "returns to its section" .-> B
+    B -- "Cancel Expense" --> CE["Expense «Canceled» (final)<br/>its Active Payment is Canceled too;<br/>never reactivated"]
+    F -- "Cancel Expense" --> CE
+    J -- "Cancel Expense" --> CE
 
     classDef section fill:#e0e7ff,stroke:#1f2937
     classDef decision fill:#fef3c7,stroke:#1f2937
     classDef good fill:#dcfce7,stroke:#1f2937
     classDef cancel fill:#fee2e2,stroke:#b91c1c
+    class CE cancel
     class B,F,J section
     class C,E,G,I decision
     class H,K good
@@ -55,14 +59,17 @@ stateDiagram-v2
 | Approve Payment | pending | amount ≤ 0; amount > Outstanding amount; amount > Available balance | Approved; the amount is held |
 | Make | Approved | no Bank Account chosen; the account is another Company's; its balance can't cover the amount | Made; that account is debited |
 | Cancel | Approved | the Payment isn't Approved | Canceled (final); the hold is released |
+| Cancel Expense | an Expense that isn't Paid | it is Paid; it is already Canceled | the Expense is Canceled (final); its Active Payment is Canceled with it; Made Payments stay |
 
 ## Section decision
 
-Each Expense sits in exactly one section; the first check that applies wins. Canceled Payments are listed separately and never move an Expense on their own.
+Each Expense sits in exactly one section; the first check that applies wins. Canceled Payments are listed separately and never move an Expense on their own; a Canceled Expense always stays in «Canceled».
 
 ```mermaid
 flowchart TD
-    S([Expense with its Payments]) --> P{"Made Payments cover<br/>the whole amount?"}
+    S([Expense with its Payments]) --> CX{"Expense Canceled?"}
+    CX -- yes --> CAN["«Canceled»"]
+    CX -- no --> P{"Made Payments cover<br/>the whole amount?"}
     P -- yes --> PAID["«Paid»"]
     P -- no --> A{"Has an Approved Payment?"}
     A -- yes --> APP["«Approved»"]

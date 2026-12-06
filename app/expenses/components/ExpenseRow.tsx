@@ -45,6 +45,16 @@ export default function ExpenseRow({
     }
   }
 
+  // Final: the confirm says so, because nothing reactivates a Canceled Expense.
+  async function cancelExpense() {
+    const message =
+      `Cancel the Expense "${expense.description}"? This is final: it can't be reactivated.` +
+      (active ? " Its Active Payment is Canceled with it." : "");
+    if (window.confirm(message)) {
+      await act("/api/expenses/cancel", { id: expense.id });
+    }
+  }
+
   return (
     <>
       <tr>
@@ -54,7 +64,9 @@ export default function ExpenseRow({
         </td>
         <td>{date(expense.date)}</td>
         <td className="right num">{money(expense.amount)}</td>
-        <td className="right num">{money(expense.outstandingAmount)}</td>
+        <td className="right num">
+          {expense.canceledAt ? <span className="muted">—</span> : money(expense.outstandingAmount)}
+        </td>
         <td>
           <PaymentBadges payments={expense.payments} />
         </td>
@@ -108,6 +120,16 @@ export default function ExpenseRow({
               >
                 Delete
               </button>
+            )}
+            {expense.canCancel && (
+              <button type="button" className="btn btn-danger" onClick={cancelExpense}>
+                Cancel Expense
+              </button>
+            )}
+            {expense.canceledAt && (
+              <span className="badge badge-canceled">
+                Canceled {date(expense.canceledAt.slice(0, 10))}
+              </span>
             )}
           </div>
         </td>

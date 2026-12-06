@@ -11,6 +11,7 @@ import {
   type Section,
 } from "../types";
 import AvailableBalance from "../components/AvailableBalance";
+import { BarChart } from "../components/Charts";
 import Message, { Notice } from "../components/Message";
 import ExpenseForm from "./components/ExpenseForm";
 import ExpenseRow from "./components/ExpenseRow";
@@ -20,7 +21,9 @@ type Tab = Section | "CANCELED";
 export default function ExpensesPage() {
   const callApi = useApi();
   const [data, setData] = useState<ExpensesResponse | null>(null);
-  const [accounts, setAccounts] = useState<BankAccountsResponse["bankAccounts"]>([]);
+  const [accounts, setAccounts] = useState<
+    BankAccountsResponse["bankAccounts"]
+  >([]);
   const [tab, setTab] = useState<Tab>("PENDING_APPROVAL");
   const [notice, setNotice] = useState<Notice>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -63,7 +66,10 @@ export default function ExpensesPage() {
    */
   const run = useCallback(
     async (path: string, body: Record<string, unknown>, expenseId?: number) => {
-      const result = await callApi<{ message: string; id?: number }>(path, body);
+      const result = await callApi<{ message: string; id?: number }>(
+        path,
+        body,
+      );
       setNotice(
         result.ok
           ? { kind: "info", text: result.data.message }
@@ -72,7 +78,9 @@ export default function ExpensesPage() {
       if (!result.ok) return false;
 
       const fresh = await load();
-      const followId = expenseId ?? (path === "/api/expenses/add" ? result.data.id : undefined);
+      const followId =
+        expenseId ??
+        (path === "/api/expenses/add" ? result.data.id : undefined);
       const moved = fresh?.expenses.find((e) => e.id === followId);
       if (moved) setTab(moved.section);
       return true;
@@ -80,7 +88,22 @@ export default function ExpensesPage() {
     [callApi, load],
   );
 
-  const count = (s: Section) => data?.expenses.filter((e) => e.section === s).length ?? 0;
+  const count = (s: Section) =>
+    data?.expenses.filter((e) => e.section === s).length ?? 0;
+
+  /** Sums money strings exactly, in cents, so the chart's totals match the table's. */
+  const total = (values: string[]) => {
+    const cents = values.reduce(
+      (acc, v) => acc + BigInt(v.replace(".", "")),
+      BigInt(0),
+    );
+    const sign = cents < 0 ? "-" : "";
+    const abs = (cents < 0 ? -cents : cents).toString().padStart(3, "0");
+    return `${sign}${abs.slice(0, -2)}.${abs.slice(-2)}`;
+  };
+  const inSection = (s: Section) =>
+    data?.expenses.filter((e) => e.section === s) ?? [];
+  const plural = (n: number) => `${n} Expense${n === 1 ? "" : "s"}`;
   const shown = data?.expenses.filter((e) => e.section === tab) ?? [];
 
   return (
@@ -88,7 +111,10 @@ export default function ExpensesPage() {
       <div className="page-head">
         <div>
           <h1>Expenses</h1>
-          <p className="muted">Add an Expense, approve it, then make the Payment from a Bank Account.</p>
+          <p className="muted">
+            Add an Expense, approve it, then make the Payment from a Bank
+            Account.
+          </p>
         </div>
         <div className="actions">
           {data && (
@@ -129,74 +155,111 @@ export default function ExpensesPage() {
       {!data ? (
         <p className="muted">Loading…</p>
       ) : (
-        <section className="card">
-          <div className="tabs" role="toolbar" aria-label="Sections">
-            {SECTION_ORDER.map((s) => (
-              <button key={s} type="button" className="tab" onClick={() => setTab(s)} aria-pressed={tab === s}>
-                {SECTION_LABELS[s]} <span className="count">{count(s)}</span>
-              </button>
-            ))}
-            <button
-              type="button"
-              className="tab"
-              onClick={() => setTab("CANCELED")}
-              aria-pressed={tab === "CANCELED"}
-            >
-              Canceled Payments <span className="count">{data.canceledPayments.length}</span>
-            </button>
-          </div>
+        <>
+          <section className="card charts" aria-label="Charts">
+            <BarChart
+              title="Expense amount by section"
+              rows={SECTION_ORDER.map((s) => ({
+                label: SECTION_LABELS[s],
+                value: total(inSection(s).map((e) => e.amount)),
+                note: plural(count(s)),
+              }))}
+            />
+            <BarChart
+              title="Still to pay (Outstanding amount)"
+              rows={(
+                ["PENDING_APPROVAL", "APPROVED", "PARTIALLY_PAID"] as Section[]
+              ).map((s) => ({
+                label: SECTION_LABELS[s],
+                value: total(inSection(s).map((e) => e.outstandingAmount)),
+                note: plural(count(s)),
+              }))}
+            />
+          </section>
 
-          <div className="table-wrap">
-            {tab === "CANCELED" ? (
-              data.canceledPayments.length === 0 ? (
-                <p className="empty">No Canceled Payments.</p>
+          <section className="card">
+            <div className="tabs" role="toolbar" aria-label="Sections">
+              {SECTION_ORDER.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className="tab"
+                  onClick={() => setTab(s)}
+                  aria-pressed={tab === s}
+                >
+                  {SECTION_LABELS[s]} <span className="count">{count(s)}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                className="tab"
+                onClick={() => setTab("CANCELED")}
+                aria-pressed={tab === "CANCELED"}
+              >
+                Canceled Payments{" "}
+                <span className="count">{data.canceledPayments.length}</span>
+              </button>
+            </div>
+
+            <div className="table-wrap">
+              {tab === "CANCELED" ? (
+                data.canceledPayments.length === 0 ? (
+                  <p className="empty">No Canceled Payments.</p>
+                ) : (
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Expense</th>
+                        <th className="right">Amount</th>
+                        <th>Status</th>
+                        <th>Canceled at</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.canceledPayments.map((p) => (
+                        <tr key={p.id}>
+                          <td className="title">{p.expenseDescription}</td>
+                          <td className="right num">{money(p.amount)}</td>
+                          <td>
+                            <span className="badge badge-canceled">
+                              Canceled
+                            </span>
+                          </td>
+                          <td>{new Date(p.updatedAt).toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )
+              ) : shown.length === 0 ? (
+                <p className="empty">No Expenses in {SECTION_LABELS[tab]}.</p>
               ) : (
                 <table className="table">
                   <thead>
                     <tr>
                       <th>Expense</th>
+                      <th>Date</th>
                       <th className="right">Amount</th>
-                      <th>Status</th>
-                      <th>Canceled at</th>
+                      <th className="right">Outstanding</th>
+                      <th>Payment</th>
+                      <th className="right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {data.canceledPayments.map((p) => (
-                      <tr key={p.id}>
-                        <td className="title">{p.expenseDescription}</td>
-                        <td className="right num">{money(p.amount)}</td>
-                        <td>
-                          <span className="badge badge-canceled">Canceled</span>
-                        </td>
-                        <td>{new Date(p.updatedAt).toLocaleString()}</td>
-                      </tr>
+                    {shown.map((expense) => (
+                      <ExpenseRow
+                        key={expense.id}
+                        expense={expense}
+                        bankAccounts={accounts}
+                        run={run}
+                      />
                     ))}
                   </tbody>
                 </table>
-              )
-            ) : shown.length === 0 ? (
-              <p className="empty">No Expenses in {SECTION_LABELS[tab]}.</p>
-            ) : (
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Expense</th>
-                    <th>Date</th>
-                    <th className="right">Amount</th>
-                    <th className="right">Outstanding</th>
-                    <th>Payment</th>
-                    <th className="right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((expense) => (
-                    <ExpenseRow key={expense.id} expense={expense} bankAccounts={accounts} run={run} />
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </section>
+              )}
+            </div>
+          </section>
+        </>
       )}
     </main>
   );
