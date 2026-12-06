@@ -44,76 +44,74 @@ export default function LoginPage() {
     router.push("/bank-accounts");
   }
 
-  if (mode === "register") {
-    return (
-      <>
-        <h1>Create an account</h1>
-        <Message notice={notice} />
-        <form onSubmit={register}>
-          <p>
-            <label>
-              Company name <input name="name" required maxLength={200} autoComplete="organization" />
-            </label>
-          </p>
-          <p>
-            <label>
-              Email <input name="email" type="email" required maxLength={254} autoComplete="email" />
-            </label>
-          </p>
-          <p>
-            <label>
-              Password{" "}
-              <input name="password" type="password" required minLength={8} autoComplete="new-password" />
-            </label>
-          </p>
-          <p>
-            <label>
-              Confirm password{" "}
-              <input
-                name="confirmPassword"
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-              />
-            </label>
-          </p>
-          <button type="submit">Create account</button>
-        </form>
-        <p>
-          Already have an account?{" "}
-          <button type="button" onClick={() => switchTo("signIn")}>
-            Sign in
-          </button>
-        </p>
-      </>
-    );
-  }
+  const registering = mode === "register";
 
   return (
-    <>
-      <h1>Sign in</h1>
-      <Message notice={notice} />
-      <form onSubmit={signIn}>
-        <p>
-          <label>
-            Email <input name="email" type="email" required autoComplete="username" />
-          </label>
+    <main className="auth">
+      <div className="auth-inner">
+        <div className="auth-brand">
+          <div className="brand">rgv</div>
+          <p className="muted">Expense and Payment tracker</p>
+        </div>
+
+        <section className="card">
+          <form onSubmit={registering ? register : signIn} className="card-pad">
+            <h1 style={{ fontSize: 22 }}>{registering ? "Create an account" : "Sign in"}</h1>
+            <Message notice={notice} />
+            {registering && (
+              <label className="field">
+                Company name
+                <input className="input input-lg" name="name" required maxLength={200} autoComplete="organization" />
+              </label>
+            )}
+            <label className="field">
+              Email
+              <input
+                className="input input-lg"
+                name="email"
+                type="email"
+                required
+                maxLength={254}
+                autoComplete={registering ? "email" : "username"}
+              />
+            </label>
+            <label className="field">
+              Password
+              <input
+                className="input input-lg"
+                name="password"
+                type="password"
+                required
+                minLength={registering ? 8 : undefined}
+                autoComplete={registering ? "new-password" : "current-password"}
+              />
+            </label>
+            {registering && (
+              <label className="field">
+                Confirm password
+                <input
+                  className="input input-lg"
+                  name="confirmPassword"
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                />
+              </label>
+            )}
+            <button type="submit" className="btn btn-primary btn-lg">
+              {registering ? "Create account" : "Sign in"}
+            </button>
+          </form>
+        </section>
+
+        <p className="muted" style={{ textAlign: "center", margin: 0 }}>
+          {registering ? "Already have an account? " : "New here? "}
+          <button type="button" className="link-button" onClick={() => switchTo(registering ? "signIn" : "register")}>
+            {registering ? "Sign in" : "Create an account"}
+          </button>
         </p>
-        <p>
-          <label>
-            Password{" "}
-            <input name="password" type="password" required autoComplete="current-password" />
-          </label>
-        </p>
-        <button type="submit">Sign in</button>
-      </form>
-      <p>
-        New here?{" "}
-        <button type="button" onClick={() => switchTo("register")}>
-          Create an account
-        </button>
-      </p>
-    </>
+      </div>
+    </main>
   );
 }

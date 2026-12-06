@@ -2,8 +2,10 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/app/lib/db";
 import {
   addPayment,
+  approveExpense,
   approvePayment,
   availableBalance,
+  balanceSummary,
   cancelPayment,
   createBankAccount,
   deleteBankAccount,
@@ -225,6 +227,97 @@ describe("Approve", () => {
       approvePayment(c.id, p.id),
       "Approval refused: only a pending Payment can be Approved.",
     );
+  });
+});
+
+describe("Approve in one step (approveExpense)", () => {
+  it("creates the Payment already Approved, holds the amount and moves the Expense", async () => {
+    const c = await company("1000.00");
+    const e = await expense(c.id);
+    const p = await approveExpense(c.id, e.id, "100.00");
+    expect(p.status).toBe("APPROVED");
+    expect(section(await loadExpense(e.id))).toBe("APPROVED");
+    expect((await availableBalance(c.id)).toFixed(2)).toBe("900.00");
+    expect(await balanceOf(c.accounts[0].id)).toBe("1000.00");
+  });
+
+  it("refuses with the message naming the check that failed", async () => {
+    const c = await company("50.00");
+    const e = await expense(c.id);
+    await expectRefused(
+      approveExpense(c.id, e.id, "0"),
+      "Approval refused: the amount must be greater than zero.",
+    );
+    await expectRefused(
+      approveExpense(c.id, e.id, "150.00"),
+      "Approval refused: the amount is above the Outstanding amount (100.00).",
+    );
+    await expectRefused(
+      approveExpense(c.id, e.id, "60.00"),
+      "Approval refused: the amount is above the Available balance (50.00).",
+    );
+    expect((await loadExpense(e.id)).payments).toHaveLength(0);
+  });
+
+  it("refuses a second Active Payment and a Paid Expense", async () => {
+    const c = await company("1000.00");
+    const e = await expense(c.id);
+    await approveExpense(c.id, e.id, "40.00");
+    await expectRefused(
+      approveExpense(c.id, e.id, "10.00"),
+      "This Expense already has an Active Payment.",
+    );
+    const paid = await expense(c.id);
+    await made(c.id, paid.id, "100.00", c.accounts[0].id);
+    await expectRefused(
+      approveExpense(c.id, paid.id, "10.00"),
+      "A Paid Expense can't take a new Payment.",
+    );
+  });
+
+  it("approves the rest after a partial Make, then the Expense is Paid", async () => {
+    const c = await company("1000.00");
+    const e = await expense(c.id);
+    const first = await approveExpense(c.id, e.id, "30.00");
+    await makePayment(c.id, first.id, c.accounts[0].id);
+    expect(section(await loadExpense(e.id))).toBe("PARTIALLY_PAID");
+    const rest = await approveExpense(c.id, e.id, "70.00");
+    await makePayment(c.id, rest.id, c.accounts[0].id);
+    expect(section(await loadExpense(e.id))).toBe("PAID");
+    expect(await balanceOf(c.accounts[0].id)).toBe("900.00");
+  });
+
+  it("lets only one of two concurrent Approvals spend the same money", async () => {
+    const c = await company("100.00");
+    const first = await expense(c.id);
+    const second = await expense(c.id);
+    const results = await Promise.allSettled([
+      approveExpense(c.id, first.id, "80.00"),
+      approveExpense(c.id, second.id, "80.00"),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect((await availableBalance(c.id)).toFixed(2)).toBe("20.00");
+  });
+
+  it("does not find another Company's Expense", async () => {
+    const mine = await company("1000.00");
+    const other = await company("1000.00");
+    const e = await expense(other.id);
+    await expect(approveExpense(mine.id, e.id, "10.00")).rejects.toMatchObject({
+      name: "NotFound",
+    });
+  });
+});
+
+describe("balance summary", () => {
+  it("splits the Available balance into what's in accounts and what's held", async () => {
+    const c = await company("1000.00", "250.00");
+    const e = await expense(c.id);
+    await approveExpense(c.id, e.id, "80.00");
+    const summary = await balanceSummary(c.id);
+    expect(summary.inAccounts.toFixed(2)).toBe("1250.00");
+    expect(summary.held.toFixed(2)).toBe("80.00");
+    expect(summary.available.toFixed(2)).toBe("1170.00");
   });
 });
 

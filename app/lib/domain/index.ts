@@ -3,6 +3,7 @@
 export { Refused, NotFound } from "./errors";
 export {
   availableBalance,
+  balanceSummary,
   createBankAccount,
   deleteBankAccount,
   listBankAccounts,
@@ -23,6 +24,7 @@ export {
 } from "./expense";
 export {
   addPayment,
+  approveExpense,
   approvePayment,
   cancelPayment,
   deletePayment,

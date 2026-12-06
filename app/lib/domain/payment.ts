@@ -9,7 +9,7 @@ import {
   refuseIf,
 } from "./expense";
 import { Tx, lockBankAccounts, lockExpense, lockPayment } from "./locks";
-import { formatMoney, parseMoney, requirePositive } from "./money";
+import { Decimal, formatMoney, parseMoney, requirePositive } from "./money";
 
 const ACTIVE_PAYMENT_MESSAGE = "This Expense already has an Active Payment.";
 
@@ -87,27 +87,59 @@ export async function deletePayment(companyId: number, paymentId: number) {
   });
 }
 
-/** Approve: holds the amount against the Available balance. */
+/**
+ * The checks every Approval runs, written once: the amount is above zero, no
+ * more than the Outstanding amount, and no more than the Available balance.
+ * Returns the refusal message naming the check that failed, or null.
+ */
+export function checkApproval(
+  amount: Decimal,
+  expense: ExpenseWithPayments,
+  available: Decimal,
+): string | null {
+  if (amount.lte(0)) return "Approval refused: the amount must be greater than zero.";
+  const outstanding = outstandingAmount(expense);
+  if (amount.gt(outstanding)) {
+    return `Approval refused: the amount is above the Outstanding amount (${formatMoney(outstanding)}).`;
+  }
+  if (amount.gt(available)) {
+    return `Approval refused: the amount is above the Available balance (${formatMoney(available)}).`;
+  }
+  return null;
+}
+
+/**
+ * Approve an Expense in one step: creates its Payment already Approved, holding
+ * the amount against the Available balance. Same locks and checks as Approve.
+ */
+export async function approveExpense(companyId: number, expenseId: number, amountInput: unknown) {
+  const amount = parseMoney(amountInput);
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await lockBankAccounts(tx, companyId);
+      if (!(await lockExpense(tx, companyId, expenseId))) throw new NotFound("Expense");
+      const expense = await tx.expense.findUniqueOrThrow({
+        where: { id: expenseId },
+        include: { payments: true },
+      });
+      refuseIf(checkCanTakePayment(expense));
+      refuseIf(checkApproval(amount, expense, await availableBalance(companyId, tx)));
+      return tx.payment.create({ data: { expenseId, amount, status: "APPROVED" } });
+    });
+  } catch (error) {
+    // Safety net: the database's partial unique index rejected a second Active Payment.
+    if (isActivePaymentConflict(error)) throw new Refused(ACTIVE_PAYMENT_MESSAGE);
+    throw error;
+  }
+}
+
+/** Approve a pending Payment (the older two-step flow): holds its amount. */
 export async function approvePayment(companyId: number, paymentId: number) {
   return withLockedPayment(companyId, paymentId, async (tx, payment, expense) => {
     if (payment.status !== "PENDING") {
       throw new Refused("Approval refused: only a pending Payment can be Approved.");
     }
-    if (payment.amount.lte(0)) {
-      throw new Refused("Approval refused: the amount must be greater than zero.");
-    }
-    const outstanding = outstandingAmount(expense);
-    if (payment.amount.gt(outstanding)) {
-      throw new Refused(
-        `Approval refused: the amount is above the Outstanding amount (${formatMoney(outstanding)}).`,
-      );
-    }
-    const available = await availableBalance(companyId, tx);
-    if (payment.amount.gt(available)) {
-      throw new Refused(
-        `Approval refused: the amount is above the Available balance (${formatMoney(available)}).`,
-      );
-    }
+    refuseIf(checkApproval(payment.amount, expense, await availableBalance(companyId, tx)));
     return tx.payment.update({ where: { id: paymentId }, data: { status: "APPROVED" } });
   });
 }

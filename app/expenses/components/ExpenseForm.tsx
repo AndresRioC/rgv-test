@@ -37,27 +37,44 @@ export default function ExpenseForm({
   }
 
   return (
-    <form onSubmit={submit}>
-      <label>
-        Description{" "}
-        <input name="description" defaultValue={initial.description} maxLength={200} required />
-      </label>{" "}
-      <label>
-        Supplier <input name="supplier" defaultValue={initial.supplier} maxLength={200} required />
-      </label>{" "}
-      <label>
-        Amount{" "}
-        <input name="amount" type="number" step="0.01" min="0.01" defaultValue={initial.amount} required />
-      </label>{" "}
-      <label>
-        Date <input name="date" type="date" defaultValue={initial.date} required />
-      </label>{" "}
-      <button type="submit">{submitLabel}</button>
-      {onCancel && (
-        <button type="button" onClick={onCancel}>
-          Cancel
+    <form onSubmit={submit} className="card-pad">
+      <div className="form-row">
+        <label className="field">
+          Description
+          <input className="input" name="description" defaultValue={initial.description} maxLength={200} required />
+        </label>
+        <label className="field">
+          Supplier
+          <input className="input" name="supplier" defaultValue={initial.supplier} maxLength={200} required />
+        </label>
+        <label className="field">
+          Amount
+          <input
+            className="input num"
+            name="amount"
+            type="number"
+            step="0.01"
+            min="0.01"
+            placeholder="0.00"
+            defaultValue={initial.amount}
+            required
+          />
+        </label>
+        <label className="field">
+          Date
+          <input className="input" name="date" type="date" defaultValue={initial.date} required />
+        </label>
+      </div>
+      <div className="form-actions">
+        {onCancel && (
+          <button type="button" className="btn" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+        <button type="submit" className="btn btn-primary">
+          {submitLabel}
         </button>
-      )}
+      </div>
     </form>
   );
 }

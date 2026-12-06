@@ -6,11 +6,8 @@ import { Db, lockBankAccounts } from "./locks";
 import { Decimal, ZERO, formatMoney, parseMoney } from "./money";
 import type { BankAccountView } from "@/app/types";
 
-/**
- * Sum of the Company's Bank Account balances minus its Approved Payments.
- * May be negative: that's a shortfall.
- */
-export async function availableBalance(companyId: number, db: Db = prisma): Promise<Decimal> {
+/** What's in the Company's Bank Accounts, what Approved Payments hold, and what's left. */
+export async function balanceSummary(companyId: number, db: Db = prisma) {
   const [accounts, approved] = await Promise.all([
     db.bankAccount.aggregate({ where: { ownerId: companyId }, _sum: { balance: true } }),
     db.payment.aggregate({
@@ -18,7 +15,17 @@ export async function availableBalance(companyId: number, db: Db = prisma): Prom
       _sum: { amount: true },
     }),
   ]);
-  return (accounts._sum.balance ?? ZERO).minus(approved._sum.amount ?? ZERO);
+  const inAccounts = accounts._sum.balance ?? ZERO;
+  const held = approved._sum.amount ?? ZERO;
+  return { inAccounts, held, available: inAccounts.minus(held) };
+}
+
+/**
+ * Sum of the Company's Bank Account balances minus its Approved Payments.
+ * May be negative: that's a shortfall.
+ */
+export async function availableBalance(companyId: number, db: Db = prisma): Promise<Decimal> {
+  return (await balanceSummary(companyId, db)).available;
 }
 
 // ---------------------------------------------------------------------------
@@ -39,21 +46,27 @@ function bankAccountView(account: BankAccount, madePaymentCount: number): BankAc
     id: account.id,
     name: account.name,
     balance: formatMoney(account.balance),
+    madePaymentCount,
     canDelete: checkCanDeleteBankAccount(madePaymentCount) === null,
   };
 }
 
 export async function listBankAccounts(companyId: number) {
-  const [accounts, available] = await Promise.all([
+  const [accounts, summary] = await Promise.all([
     prisma.bankAccount.findMany({
       where: { ownerId: companyId },
       include: { _count: { select: { payments: true } } },
       orderBy: { id: "asc" },
     }),
-    availableBalance(companyId),
+    balanceSummary(companyId),
   ]);
   const bankAccounts = accounts.map((a) => bankAccountView(a, a._count.payments));
-  return { bankAccounts, availableBalance: formatMoney(available) };
+  return {
+    bankAccounts,
+    inAccounts: formatMoney(summary.inAccounts),
+    heldByApproved: formatMoney(summary.held),
+    availableBalance: formatMoney(summary.available),
+  };
 }
 
 export interface BankAccountInput {
