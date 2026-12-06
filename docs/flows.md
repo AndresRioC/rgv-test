@@ -7,19 +7,17 @@ How an Expense gets paid, how a Payment moves between states, how each Expense's
 ```mermaid
 flowchart TD
     A["Company records an Expense<br/>description, supplier, amount, date"] --> B["«Pending approval»"]
-    B --> C{"Pay (add a Payment)<br/>amount > 0, no Active Payment,<br/>Expense not Paid?"}
-    C -- yes --> D["Pending Payment<br/>can be edited or deleted"]
-    C -. "refused with a message" .-> B
-    D --> E{"Approve<br/>amount > 0, ≤ Outstanding amount,<br/>≤ Available balance?"}
-    E -- yes --> F["«Approved»<br/>amount held against the Available balance"]
-    E -. "the message names the check that failed" .-> D
+    B -- "Edit or Delete while pending" --> B
+    B --> E{"Approve (one step)<br/>no Active Payment, not Paid,<br/>amount > 0, ≤ Outstanding amount,<br/>≤ Available balance?"}
+    E -- yes --> F["«Approved»<br/>an Approved Payment is created;<br/>its amount is held against the Available balance"]
+    E -. "the message names the check that failed" .-> B
     F --> G{"Make<br/>does the chosen Bank Account<br/>alone cover the amount?"}
     G -- yes --> H["That account's balance is debited;<br/>the Payment becomes «Made»"]
     G -. "refused" .-> F
     H --> I{"Outstanding amount left?"}
     I -- yes --> J["«Partially paid»"]
     I -- no --> K["«Paid»<br/>locked: no edit, no Pay"]
-    J -- "Pay again (partial payment)" --> C
+    J -- "Approve again (partial payment)" --> E
     F -- "Cancel" --> X["Payment «Canceled» (final)<br/>the hold is released"]
     X -. "returns to its section" .-> B
 
@@ -37,7 +35,8 @@ flowchart TD
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending: addPayment()
+    [*] --> Approved: approveExpense() (the page's Approve)
+    [*] --> Pending: addPayment() (API only)
     Pending --> Pending: editPayment()
     Pending --> [*]: deletePayment() (only while pending)
     Pending --> Approved: approvePayment()
@@ -51,8 +50,9 @@ stateDiagram-v2
 
 | Action | Allowed from | Refused when | Effect |
 |---|---|---|---|
-| Pay | Expense with no Active Payment | it already has an Active Payment; it is Paid; amount ≤ 0 | a pending Payment |
-| Approve | pending | amount ≤ 0; amount > Outstanding amount; amount > Available balance | Approved; the amount is held |
+| Approve Expense | Expense with no Active Payment | it already has an Active Payment; it is Paid; amount ≤ 0; amount > Outstanding amount; amount > Available balance | an Approved Payment; the amount is held |
+| Pay (API only) | Expense with no Active Payment | it already has an Active Payment; it is Paid; amount ≤ 0 | a pending Payment |
+| Approve Payment | pending | amount ≤ 0; amount > Outstanding amount; amount > Available balance | Approved; the amount is held |
 | Make | Approved | no Bank Account chosen; the account is another Company's; its balance can't cover the amount | Made; that account is debited |
 | Cancel | Approved | the Payment isn't Approved | Canceled (final); the hold is released |
 

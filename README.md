@@ -41,9 +41,10 @@ The tests run against a separate database: `TEST_DATABASE_URL` if set, otherwise
 
 | Action | Allowed when |
 |---|---|
-| Pay | no Active Payment; Expense not Paid; amount > 0 |
+| Approve Expense | no Active Payment; Expense not Paid; 0 < amount ≤ Outstanding amount; amount ≤ Available balance. Creates the Payment already Approved |
+| Pay (API only) | no Active Payment; Expense not Paid; amount > 0 |
 | Edit / delete Payment | Payment is pending (edit: amount > 0) |
-| Approve | pending; amount ≤ Outstanding amount; amount ≤ Available balance |
+| Approve Payment | pending; amount ≤ Outstanding amount; amount ≤ Available balance |
 | Make | Approved; the Bank Account is the Company's own and its balance alone covers the amount |
 | Cancel | Approved. Releases the hold, changes no balance, final |
 | Edit Expense | not Paid; new amount ≥ Made + Approved |
@@ -64,7 +65,7 @@ Every refusal returns HTTP 400 with a `message`, and the page shows it.
 
 - `app/lib/domain/`: every business rule. `expense.ts` (sections, amounts, Expense actions), `payment.ts` (the Payment lifecycle), `balance.ts` (Available balance, Bank Accounts), `locks.ts` (row locks).
 - `app/api/<module>/<action>/route.ts`: thin route handlers. Each one checks the session, validates the body, calls one domain function, and maps errors to a status: invalid input or a refused rule → 400, not signed in → 401, another Company's record → 404, anything else → 500.
-- `app/bank-accounts/`, `app/expenses/`, `app/login/`: plain-HTML pages that call the API.
+- `app/bank-accounts/`, `app/expenses/`, `app/login/`: client pages that call the API, styled by `app/globals.css`. `app/lib/format.ts` formats money and dates for display.
 
 Each Payment step runs in one transaction and locks rows in a fixed order (the Company's Bank Accounts, then the Expense, then the Payment), then re-reads the Payment before checking it. Two requests acting on the same Payment can't both succeed, and two Approvals can't spend the same money.
 
@@ -86,10 +87,11 @@ All routes need the auth cookie (401 otherwise). Records belonging to another Co
 | `POST /api/expenses/add` | `{ description, supplier, amount, date }` | Create an Expense |
 | `POST /api/expenses/edit` | `{ id, description, supplier, amount, date }` | Edit an Expense |
 | `POST /api/expenses/delete` | `{ id }` | Delete an Expense |
-| `POST /api/payments/add` | `{ expenseId, amount }` | Pay |
+| `POST /api/expenses/approve` | `{ id, amount }` | Approve in one step: creates an Approved Payment |
+| `POST /api/payments/add` | `{ expenseId, amount }` | Pay: a pending Payment (two-step flow; the page uses `expenses/approve`) |
 | `POST /api/payments/edit` | `{ id, amount }` | Edit a pending amount |
 | `POST /api/payments/delete` | `{ id }` | Delete a pending Payment |
-| `POST /api/payments/approve` | `{ id }` | Approve |
+| `POST /api/payments/approve` | `{ id }` | Approve a pending Payment |
 | `POST /api/payments/make` | `{ id, bankAccountId }` | Make from a Bank Account |
 | `POST /api/payments/cancel` | `{ id }` | Cancel |
 | `GET /api/health` | | Database check |

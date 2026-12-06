@@ -1,10 +1,12 @@
-/** The Available balance; a negative value shows as a shortfall. */
+import { money } from "../lib/format";
+
+/** The Available balance as a stat; a negative value shows as a shortfall. */
 export default function AvailableBalance({ amount }: { amount: string }) {
   const shortfall = amount.startsWith("-");
   return (
-    <p>
-      Available balance: <strong>{amount}</strong>
-      {shortfall && <strong> (shortfall of {amount.slice(1)})</strong>}
-    </p>
+    <div>
+      <div className="stat-label">{shortfall ? "Shortfall" : "Available balance"}</div>
+      <div className={`stat-value big num${shortfall ? " short" : ""}`}>{money(amount)}</div>
+    </div>
   );
 }

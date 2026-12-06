@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../lib/client";
+import { money } from "../lib/format";
 import {
   SECTION_LABELS,
   SECTION_ORDER,
@@ -22,6 +23,7 @@ export default function ExpensesPage() {
   const [accounts, setAccounts] = useState<BankAccountsResponse["bankAccounts"]>([]);
   const [tab, setTab] = useState<Tab>("PENDING_APPROVAL");
   const [notice, setNotice] = useState<Notice>(null);
+  const [formOpen, setFormOpen] = useState(false);
 
   /**
    * Loads the page data and returns the Expenses (null if they failed to load).
@@ -78,94 +80,124 @@ export default function ExpensesPage() {
     [callApi, load],
   );
 
-  if (!data) {
-    return (
-      <>
-        <h1>Expenses</h1>
-        <Message notice={notice} />
-        <p>Loading…</p>
-      </>
-    );
-  }
-
-  const count = (s: Section) => data.expenses.filter((e) => e.section === s).length;
-  const shown = data.expenses.filter((e) => e.section === tab);
+  const count = (s: Section) => data?.expenses.filter((e) => e.section === s).length ?? 0;
+  const shown = data?.expenses.filter((e) => e.section === tab) ?? [];
 
   return (
-    <>
-      <h1>Expenses</h1>
-      <AvailableBalance amount={data.availableBalance} />
-      <Message notice={notice} />
-
-      <h2>New Expense</h2>
-      <ExpenseForm submitLabel="Add Expense" onSubmit={(fields) => run("/api/expenses/add", { ...fields })} />
-
-      <nav aria-label="Sections">
-        {SECTION_ORDER.map((s) => (
-          <button key={s} type="button" onClick={() => setTab(s)} aria-pressed={tab === s}>
-            {SECTION_LABELS[s]} ({count(s)})
+    <main className="page">
+      <div className="page-head">
+        <div>
+          <h1>Expenses</h1>
+          <p className="muted">Add an Expense, approve it, then make the Payment from a Bank Account.</p>
+        </div>
+        <div className="actions">
+          {data && (
+            <div className="card stats">
+              <AvailableBalance amount={data.availableBalance} />
+            </div>
+          )}
+          <button
+            type="button"
+            className={`btn btn-lg${formOpen ? "" : " btn-primary"}`}
+            onClick={() => setFormOpen(!formOpen)}
+            aria-expanded={formOpen}
+          >
+            {formOpen ? "Close form" : "+ New Expense"}
           </button>
-        ))}
-        <button type="button" onClick={() => setTab("CANCELED")} aria-pressed={tab === "CANCELED"}>
-          Canceled Payments ({data.canceledPayments.length})
-        </button>
-      </nav>
+        </div>
+      </div>
 
-      {tab === "CANCELED" ? (
-        <section>
-          <h2>Canceled Payments</h2>
-          {data.canceledPayments.length === 0 ? (
-            <p>No Canceled Payments.</p>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Payment</th>
-                  <th>Expense</th>
-                  <th>Amount</th>
-                  <th>Canceled at</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.canceledPayments.map((p) => (
-                  <tr key={p.id}>
-                    <td>#{p.id}</td>
-                    <td>{p.expenseDescription}</td>
-                    <td>{p.amount}</td>
-                    <td>{new Date(p.updatedAt).toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-      ) : (
-        <section>
-          <h2>{SECTION_LABELS[tab]}</h2>
-          {shown.length === 0 ? (
-            <p>No Expenses in this section.</p>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Description</th>
-                  <th>Supplier</th>
-                  <th>Amount</th>
-                  <th>Outstanding</th>
-                  <th>Payments</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((expense) => (
-                  <ExpenseRow key={expense.id} expense={expense} bankAccounts={accounts} run={run} />
-                ))}
-              </tbody>
-            </table>
-          )}
+      {formOpen && (
+        <section className="card" aria-labelledby="new-expense">
+          <h2 id="new-expense" style={{ padding: "20px 20px 0" }}>
+            New Expense
+          </h2>
+          <ExpenseForm
+            submitLabel="Add Expense"
+            onCancel={() => setFormOpen(false)}
+            onSubmit={async (fields) => {
+              const ok = await run("/api/expenses/add", { ...fields });
+              if (ok) setFormOpen(false);
+              return ok;
+            }}
+          />
         </section>
       )}
-    </>
+
+      <Message notice={notice} />
+
+      {!data ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <section className="card">
+          <div className="tabs" role="toolbar" aria-label="Sections">
+            {SECTION_ORDER.map((s) => (
+              <button key={s} type="button" className="tab" onClick={() => setTab(s)} aria-pressed={tab === s}>
+                {SECTION_LABELS[s]} <span className="count">{count(s)}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              className="tab"
+              onClick={() => setTab("CANCELED")}
+              aria-pressed={tab === "CANCELED"}
+            >
+              Canceled Payments <span className="count">{data.canceledPayments.length}</span>
+            </button>
+          </div>
+
+          <div className="table-wrap">
+            {tab === "CANCELED" ? (
+              data.canceledPayments.length === 0 ? (
+                <p className="empty">No Canceled Payments.</p>
+              ) : (
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Expense</th>
+                      <th className="right">Amount</th>
+                      <th>Status</th>
+                      <th>Canceled at</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.canceledPayments.map((p) => (
+                      <tr key={p.id}>
+                        <td className="title">{p.expenseDescription}</td>
+                        <td className="right num">{money(p.amount)}</td>
+                        <td>
+                          <span className="badge badge-canceled">Canceled</span>
+                        </td>
+                        <td>{new Date(p.updatedAt).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )
+            ) : shown.length === 0 ? (
+              <p className="empty">No Expenses in {SECTION_LABELS[tab]}.</p>
+            ) : (
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Expense</th>
+                    <th>Date</th>
+                    <th className="right">Amount</th>
+                    <th className="right">Outstanding</th>
+                    <th>Payment</th>
+                    <th className="right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((expense) => (
+                    <ExpenseRow key={expense.id} expense={expense} bankAccounts={accounts} run={run} />
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+      )}
+    </main>
   );
 }

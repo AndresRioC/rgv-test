@@ -1,12 +1,15 @@
 export type Notice = { kind: "error" | "info"; text: string } | null;
 
-/** Shows the last refusal or confirmation message. */
+/** Shows the last refusal (red) or confirmation (green). */
 export default function Message({ notice }: { notice: Notice }) {
   if (!notice) return null;
-  return (
-    <p role={notice.kind === "error" ? "alert" : "status"}>
-      <strong>{notice.kind === "error" ? "Error: " : ""}</strong>
+  return notice.kind === "error" ? (
+    <div role="alert" className="alert alert-error">
       {notice.text}
-    </p>
+    </div>
+  ) : (
+    <div role="status" className="alert alert-info">
+      {notice.text}
+    </div>
   );
 }

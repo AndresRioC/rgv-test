@@ -11,8 +11,12 @@ export async function GET() {
       return NextResponse.json({ message: "User not authenticated" }, { status: 401 });
     }
 
-    const { bankAccounts, availableBalance } = await listBankAccounts(user.id);
-    return NextResponse.json({ bankAccounts, availableBalance }, { status: 200 });
+    const { bankAccounts, inAccounts, heldByApproved, availableBalance } =
+      await listBankAccounts(user.id);
+    return NextResponse.json(
+      { bankAccounts, inAccounts, heldByApproved, availableBalance },
+      { status: 200 },
+    );
   } catch (error) {
     console.error("Error fetching bank accounts:", error);
     return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });

@@ -26,6 +26,7 @@ export interface BankAccountView {
   id: number;
   name: string;
   balance: string;
+  madePaymentCount: number;
   canDelete: boolean;
 }
 
@@ -67,5 +68,7 @@ export interface ExpensesResponse {
 
 export interface BankAccountsResponse {
   bankAccounts: BankAccountView[];
+  inAccounts: string;
+  heldByApproved: string;
   availableBalance: string;
 }

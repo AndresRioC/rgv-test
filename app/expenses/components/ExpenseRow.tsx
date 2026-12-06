@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import type { BankAccountView, ExpenseView, PaymentView } from "@/app/types";
+import { date, money } from "@/app/lib/format";
 import ExpenseForm from "./ExpenseForm";
 
 /** Calls an action route; pass the Expense's id so the page can follow it to its new section. */
@@ -11,7 +12,7 @@ export type Run = (
   expenseId?: number,
 ) => Promise<boolean>;
 
-const COLUMNS = 7;
+export const COLUMNS = 6;
 
 /**
  * One Expense. Which buttons show is decided by the server (canEdit, canDelete,
@@ -31,10 +32,11 @@ export default function ExpenseRow({
   // Every action on this row follows this Expense to the section it lands in.
   const act: Run = (path, body) => run(path, body, expense.id);
 
-  async function pay(event: FormEvent<HTMLFormElement>) {
+  // One step: the Payment is created already Approved, for the amount typed here.
+  async function approve(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const amount = new FormData(event.currentTarget).get("amount");
-    await act("/api/payments/add", { expenseId: expense.id, amount });
+    await act("/api/expenses/approve", { id: expense.id, amount });
   }
 
   async function deleteExpense() {
@@ -46,58 +48,86 @@ export default function ExpenseRow({
   return (
     <>
       <tr>
-        <td>{expense.date}</td>
-        <td>{expense.description}</td>
-        <td>{expense.supplier}</td>
-        <td>{expense.amount}</td>
-        <td>{expense.outstandingAmount}</td>
         <td>
-          <PaymentList payments={expense.payments} />
+          <div className="title">{expense.description}</div>
+          <div className="muted small">{expense.supplier}</div>
+        </td>
+        <td>{date(expense.date)}</td>
+        <td className="right num">{money(expense.amount)}</td>
+        <td className="right num">{money(expense.outstandingAmount)}</td>
+        <td>
+          <PaymentBadges payments={expense.payments} />
         </td>
         <td>
-          {expense.canEdit && (
-            <button type="button" onClick={() => setEditing(!editing)}>
-              Edit
-            </button>
-          )}
-          {expense.canDelete && (
-            <button type="button" onClick={deleteExpense}>
-              Delete
-            </button>
-          )}
-          {expense.canPay && (
-            <form onSubmit={pay}>
-              <input
-                name="amount"
-                type="number"
-                step="0.01"
-                min="0.01"
-                defaultValue={expense.outstandingAmount}
-                aria-label="Payment amount"
-                required
+          <div className="actions">
+            {expense.canPay && (
+              <form onSubmit={approve} className="actions">
+                <label className="inline-field">
+                  Amount
+                  <input
+                    key={expense.outstandingAmount}
+                    className="input input-money num"
+                    name="amount"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    defaultValue={expense.outstandingAmount}
+                    required
+                  />
+                </label>
+                <button type="submit" className="btn btn-primary">
+                  Approve
+                </button>
+              </form>
+            )}
+            {active?.status === "PENDING" && (
+              <PendingActions payment={active} run={act} />
+            )}
+            {active?.status === "APPROVED" && (
+              <ApprovedActions
+                payment={active}
+                bankAccounts={bankAccounts}
+                run={act}
               />
-              <button type="submit">Pay</button>
-            </form>
-          )}
-          {active?.status === "PENDING" && <PendingActions payment={active} run={act} />}
-          {active?.status === "APPROVED" && (
-            <ApprovedActions payment={active} bankAccounts={bankAccounts} run={act} />
-          )}
+            )}
+            {expense.canEdit && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setEditing(!editing)}
+                aria-expanded={editing}
+              >
+                Edit
+              </button>
+            )}
+            {expense.canDelete && (
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={deleteExpense}
+              >
+                Delete
+              </button>
+            )}
+          </div>
         </td>
       </tr>
       {editing && (
         <tr>
-          <td colSpan={COLUMNS}>
-            <p>
-              Edit Expense. The amount can&apos;t go below {expense.minimumAmount} (Made plus
-              Approved).
+          <td colSpan={COLUMNS} className="editing">
+            <p className="muted small" style={{ margin: "0 0 -4px" }}>
+              Editing «{expense.description}». The amount can&apos;t go below{" "}
+              {money(expense.minimumAmount)} (Made plus Approved).
             </p>
             <ExpenseForm
               initial={expense}
               submitLabel="Save Expense"
               onCancel={() => setEditing(false)}
               onSubmit={async (fields) => {
-                const ok = await act("/api/expenses/edit", { id: expense.id, ...fields });
+                const ok = await act("/api/expenses/edit", {
+                  id: expense.id,
+                  ...fields,
+                });
                 if (ok) setEditing(false);
                 return ok;
               }}
@@ -109,22 +139,35 @@ export default function ExpenseRow({
   );
 }
 
+const BADGE: Record<
+  Exclude<PaymentView["status"], "CANCELED">,
+  [string, string]
+> = {
+  PENDING: ["badge-pending", "Pending"],
+  APPROVED: ["badge-approved", "Approved"],
+  MADE: ["badge-made", "Made"],
+};
+
 /** The Expense's Payments. Canceled ones are left out: they're listed only in «Canceled Payments». */
-function PaymentList({ payments }: { payments: PaymentView[] }) {
+function PaymentBadges({ payments }: { payments: PaymentView[] }) {
   const shown = payments.filter((p) => p.status !== "CANCELED");
-  if (shown.length === 0) return <>None</>;
+  if (shown.length === 0) return <span className="muted">—</span>;
   return (
-    <ul>
-      {shown.map((p) => (
-        <li key={p.id}>
-          #{p.id}: {p.amount}, {p.status.toLowerCase()}
-          {p.bankAccountName && ` from ${p.bankAccountName}`}
-        </li>
-      ))}
-    </ul>
+    <div className="badges">
+      {shown.map((p) => {
+        const [cls, label] = BADGE[p.status as keyof typeof BADGE];
+        return (
+          <span key={p.id} className={`badge ${cls} num`}>
+            {label} {money(p.amount)}
+            {p.bankAccountName && ` · ${p.bankAccountName}`}
+          </span>
+        );
+      })}
+    </div>
   );
 }
 
+/** A Pending Payment from before Approve became one step: it can still be saved, approved or deleted. */
 function PendingActions({ payment, run }: { payment: PaymentView; run: Run }) {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -132,28 +175,40 @@ function PendingActions({ payment, run }: { payment: PaymentView; run: Run }) {
     await run("/api/payments/edit", { id: payment.id, amount });
   }
   return (
-    <div>
-      <p>Pending Payment #{payment.id}</p>
-      <form onSubmit={save}>
-        <input
-          key={payment.amount}
-          name="amount"
-          type="number"
-          step="0.01"
-          min="0.01"
-          defaultValue={payment.amount}
-          aria-label="Pending Payment amount"
-          required
-        />
-        <button type="submit">Save amount</button>
+    <>
+      <form onSubmit={save} className="actions">
+        <label className="inline-field">
+          Amount
+          <input
+            key={payment.amount}
+            className="input input-money num"
+            name="amount"
+            type="number"
+            step="0.01"
+            min="0.01"
+            defaultValue={payment.amount}
+            required
+          />
+        </label>
+        <button type="submit" className="btn">
+          Save
+        </button>
       </form>
-      <button type="button" onClick={() => run("/api/payments/approve", { id: payment.id })}>
+      <button
+        type="button"
+        className="btn btn-primary"
+        onClick={() => run("/api/payments/approve", { id: payment.id })}
+      >
         Approve
       </button>
-      <button type="button" onClick={() => run("/api/payments/delete", { id: payment.id })}>
+      <button
+        type="button"
+        className="btn btn-danger"
+        onClick={() => run("/api/payments/delete", { id: payment.id })}
+      >
         Delete Payment
       </button>
-    </div>
+    </>
   );
 }
 
@@ -168,26 +223,43 @@ function ApprovedActions({
 }) {
   async function make(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const bankAccountId = new FormData(event.currentTarget).get("bankAccountId");
+    const bankAccountId = new FormData(event.currentTarget).get(
+      "bankAccountId",
+    );
     await run("/api/payments/make", { id: payment.id, bankAccountId });
   }
   return (
-    <div>
-      <p>Approved Payment #{payment.id}</p>
-      <form onSubmit={make}>
-        <select name="bankAccountId" defaultValue="" aria-label="Bank Account to pay from">
-          <option value="">Choose a Bank Account</option>
-          {bankAccounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name} ({a.balance})
+    <>
+      <form onSubmit={make} className="actions">
+        <label className="inline-field">
+          Pay from
+          <select
+            className="select"
+            name="bankAccountId"
+            defaultValue=""
+            required
+          >
+            <option value="" disabled>
+              Choose…
             </option>
-          ))}
-        </select>
-        <button type="submit">Make</button>
+            {bankAccounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({money(a.balance)})
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" className="btn btn-primary">
+          Pay
+        </button>
       </form>
-      <button type="button" onClick={() => run("/api/payments/cancel", { id: payment.id })}>
+      <button
+        type="button"
+        className="btn btn-danger"
+        onClick={() => run("/api/payments/cancel", { id: payment.id })}
+      >
         Cancel Payment
       </button>
-    </div>
+    </>
   );
 }
