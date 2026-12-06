@@ -10,9 +10,9 @@ const prisma = new PrismaClient({
 const DEMO_EMAIL = "demo@example.com";
 const DEMO_PASSWORD = "demo-password";
 const DEMO_ACCOUNTS = [
-  { name: "Checking", accountNumber: "0001-CHK", balance: "5000.00" },
-  { name: "Savings", accountNumber: "0002-SAV", balance: "12000.00" },
-  { name: "Petty Cash", accountNumber: "0003-PET", balance: "300.00" },
+  { name: "Checking", balance: "5000.00" },
+  { name: "Savings", balance: "12000.00" },
+  { name: "Petty Cash", balance: "300.00" },
 ];
 
 // Safe to run more than once: it never creates a second demo Company or a

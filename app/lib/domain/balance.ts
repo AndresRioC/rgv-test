@@ -38,7 +38,6 @@ function bankAccountView(account: BankAccount, madePaymentCount: number): BankAc
   return {
     id: account.id,
     name: account.name,
-    accountNumber: account.accountNumber,
     balance: formatMoney(account.balance),
     canDelete: checkCanDeleteBankAccount(madePaymentCount) === null,
   };
@@ -59,7 +58,6 @@ export async function listBankAccounts(companyId: number) {
 
 export interface BankAccountInput {
   name?: unknown;
-  accountNumber?: unknown;
   balance?: unknown;
 }
 
@@ -69,7 +67,6 @@ export async function createBankAccount(companyId: number, input: BankAccountInp
     data: {
       ownerId: companyId,
       name: requireText(input.name, "Name"),
-      accountNumber: requireText(input.accountNumber, "Account number", 50),
       balance:
         input.balance === undefined || input.balance === ""
           ? ZERO

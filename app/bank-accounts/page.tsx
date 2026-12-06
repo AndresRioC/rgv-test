@@ -45,7 +45,6 @@ export default function BankAccountsPage() {
     const form = new FormData(formElement);
     const result = await callApi("/api/bank_accounts/add", {
       name: form.get("name"),
-      accountNumber: form.get("accountNumber"),
       balance: form.get("balance"),
     });
     setNotice(result.ok ? { kind: "info", text: result.data.message } : { kind: "error", text: result.message });
@@ -68,7 +67,6 @@ export default function BankAccountsPage() {
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Account number</th>
                 <th>Balance</th>
                 <th>Edit balance</th>
                 <th>Delete</th>
@@ -78,7 +76,6 @@ export default function BankAccountsPage() {
               {data.bankAccounts.map((account) => (
                 <tr key={account.id}>
                   <td>{account.name}</td>
-                  <td>{account.accountNumber}</td>
                   <td>{account.balance}</td>
                   <td>
                     <form onSubmit={(e) => saveBalance(e, account.id)}>
@@ -113,9 +110,6 @@ export default function BankAccountsPage() {
           <form onSubmit={addAccount}>
             <label>
               Name <input name="name" maxLength={200} required />
-            </label>{" "}
-            <label>
-              Account number <input name="accountNumber" maxLength={50} required />
             </label>{" "}
             <label>
               Opening balance{" "}

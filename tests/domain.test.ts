@@ -393,27 +393,26 @@ describe("Bank Accounts", () => {
     const c = await company("100.00");
     const account = await createBankAccount(c.id, {
       name: "Payroll",
-      accountNumber: "0004-PAY",
       balance: "250.50",
     });
-    expect(account).toMatchObject({ name: "Payroll", accountNumber: "0004-PAY", balance: "250.50" });
+    expect(account).toMatchObject({ name: "Payroll", balance: "250.50" });
     expect((await availableBalance(c.id)).toFixed(2)).toBe("350.50");
   });
 
   it("starts a new Bank Account at 0.00 when no balance is given", async () => {
     const c = await company();
-    const account = await createBankAccount(c.id, { name: "Reserve", accountNumber: "0005-RES" });
+    const account = await createBankAccount(c.id, { name: "Reserve" });
     expect(account.balance).toBe("0.00");
   });
 
   it("refuses a new Bank Account without a name or with a bad balance", async () => {
     const c = await company();
     await expectRefused(
-      createBankAccount(c.id, { name: " ", accountNumber: "0006" }),
+      createBankAccount(c.id, { name: " " }),
       "Name is required.",
     );
     await expectRefused(
-      createBankAccount(c.id, { name: "Bad", accountNumber: "0007", balance: "12.345" }),
+      createBankAccount(c.id, { name: "Bad", balance: "12.345" }),
       "Balance must be a number with at most two decimals.",
     );
   });

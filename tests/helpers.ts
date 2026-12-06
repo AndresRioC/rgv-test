@@ -37,7 +37,6 @@ export async function company(...balances: string[]) {
       bankAccounts: {
         create: balances.map((balance, i) => ({
           name: `Account ${i + 1}`,
-          accountNumber: `ACC-${companyCount}-${i + 1}`,
           balance,
         })),
       },
