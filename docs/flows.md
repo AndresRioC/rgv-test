@@ -63,7 +63,7 @@ stateDiagram-v2
 
 ## Section decision
 
-Each Expense sits in exactly one section; the first check that applies wins. Canceled Payments are listed separately and never move an Expense on their own; a Canceled Expense always stays in «Canceled».
+Each Expense sits in exactly one section; the first check that applies wins. A Canceled Payment never moves an Expense on its own; a Canceled Expense always stays in «Canceled». The «Canceled» tab lists every cancelation, Canceled Expenses and Canceled Payments together, newest first.
 
 ```mermaid
 flowchart TD
