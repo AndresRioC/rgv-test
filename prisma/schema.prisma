@@ -25,7 +25,6 @@ model BankAccount {
   ownerId       Int       @map("owner_id")
   owner         User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   name          String    @db.VarChar(200)
-  accountNumber String    @map("account_number") @db.VarChar(50)
   balance       Decimal   @default(0) @db.Decimal(12, 2)
   payments      Payment[]
 

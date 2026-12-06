@@ -25,7 +25,6 @@ export const SECTION_ORDER: Section[] = ["PENDING_APPROVAL", "APPROVED", "PARTIA
 export interface BankAccountView {
   id: number;
   name: string;
-  accountNumber: string;
   balance: string;
   canDelete: boolean;
 }
