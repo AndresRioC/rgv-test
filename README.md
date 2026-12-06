@@ -54,6 +54,12 @@ The tests run against a separate database: `TEST_DATABASE_URL` if set, otherwise
 
 Every refusal returns HTTP 400 with a `message`, and the page shows it.
 
+## Docs
+
+- [docs/flows.md](docs/flows.md): the Expense-to-Paid flowchart, the Payment states, how sections are decided, and the lock order inside a Make.
+- [docs/database.md](docs/database.md): the ER diagram, what the database enforces, and the values computed rather than stored.
+- The glossary and rules are in the sections above.
+
 ## Code layout
 
 - `app/lib/domain/`: every business rule. `expense.ts` (sections, amounts, Expense actions), `payment.ts` (the Payment lifecycle), `balance.ts` (Available balance, Bank Accounts), `locks.ts` (row locks).
