@@ -23,21 +23,30 @@ export default function ExpensesPage() {
   const [tab, setTab] = useState<Tab>("PENDING_APPROVAL");
   const [notice, setNotice] = useState<Notice>(null);
 
+  /** Loads the page data. Pass clearNotice to drop the last message once it loads. */
   const load = useCallback(
-    () =>
+    (clearNotice = false) =>
       Promise.all([
         callApi<ExpensesResponse>("/api/expenses/get"),
         callApi<BankAccountsResponse>("/api/bank_accounts/get"),
       ]).then(([expenses, bankAccounts]) => {
-        if (expenses.ok) setData(expenses.data);
-        else setNotice({ kind: "error", text: expenses.message });
+        if (expenses.ok) {
+          setData(expenses.data);
+          if (clearNotice) setNotice(null);
+        } else {
+          setNotice({ kind: "error", text: expenses.message });
+        }
         if (bankAccounts.ok) setAccounts(bankAccounts.data.bankAccounts);
       }),
     [callApi],
   );
 
+  // Next keeps a page alive (hidden) when you navigate away and shows it again
+  // with its old state when you come back, re-running this effect. Clearing the
+  // message on a successful load drops stale errors, such as "User not
+  // authenticated" from before signing in.
   useEffect(() => {
-    load();
+    load(true);
   }, [load]);
 
   /** Calls one action route, shows its message, and reloads the page data. */

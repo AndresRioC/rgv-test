@@ -11,17 +11,26 @@ export default function BankAccountsPage() {
   const [data, setData] = useState<BankAccountsResponse | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
 
+  /** Loads the page data. Pass clearNotice to drop the last message once it loads. */
   const load = useCallback(
-    () =>
+    (clearNotice = false) =>
       callApi<BankAccountsResponse>("/api/bank_accounts/get").then((result) => {
-        if (result.ok) setData(result.data);
-        else setNotice({ kind: "error", text: result.message });
+        if (result.ok) {
+          setData(result.data);
+          if (clearNotice) setNotice(null);
+        } else {
+          setNotice({ kind: "error", text: result.message });
+        }
       }),
     [callApi],
   );
 
+  // Next keeps a page alive (hidden) when you navigate away and shows it again
+  // with its old state when you come back, re-running this effect. Clearing the
+  // message on a successful load drops stale errors, such as "User not
+  // authenticated" from before signing in.
   useEffect(() => {
-    load();
+    load(true);
   }, [load]);
 
   async function saveBalance(event: FormEvent<HTMLFormElement>, id: number) {
