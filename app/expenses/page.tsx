@@ -23,20 +23,24 @@ export default function ExpensesPage() {
   const [tab, setTab] = useState<Tab>("PENDING_APPROVAL");
   const [notice, setNotice] = useState<Notice>(null);
 
-  /** Loads the page data. Pass clearNotice to drop the last message once it loads. */
+  /**
+   * Loads the page data and returns the Expenses (null if they failed to load).
+   * Pass clearNotice to drop the last message once it loads.
+   */
   const load = useCallback(
     (clearNotice = false) =>
       Promise.all([
         callApi<ExpensesResponse>("/api/expenses/get"),
         callApi<BankAccountsResponse>("/api/bank_accounts/get"),
       ]).then(([expenses, bankAccounts]) => {
-        if (expenses.ok) {
-          setData(expenses.data);
-          if (clearNotice) setNotice(null);
-        } else {
-          setNotice({ kind: "error", text: expenses.message });
-        }
         if (bankAccounts.ok) setAccounts(bankAccounts.data.bankAccounts);
+        if (!expenses.ok) {
+          setNotice({ kind: "error", text: expenses.message });
+          return null;
+        }
+        setData(expenses.data);
+        if (clearNotice) setNotice(null);
+        return expenses.data;
       }),
     [callApi],
   );
@@ -49,17 +53,27 @@ export default function ExpensesPage() {
     load(true);
   }, [load]);
 
-  /** Calls one action route, shows its message, and reloads the page data. */
+  /**
+   * Calls one action route, shows its message, and reloads the page data.
+   * Then opens the tab of the section the Expense is now in, so it doesn't
+   * vanish from view when it moves (for example Pending approval → Approved).
+   * A new Expense is followed by the id the add route returns.
+   */
   const run = useCallback(
-    async (path: string, body: Record<string, unknown>) => {
-      const result = await callApi(path, body);
+    async (path: string, body: Record<string, unknown>, expenseId?: number) => {
+      const result = await callApi<{ message: string; id?: number }>(path, body);
       setNotice(
         result.ok
           ? { kind: "info", text: result.data.message }
           : { kind: "error", text: result.message },
       );
-      if (result.ok) await load();
-      return result.ok;
+      if (!result.ok) return false;
+
+      const fresh = await load();
+      const followId = expenseId ?? (path === "/api/expenses/add" ? result.data.id : undefined);
+      const moved = fresh?.expenses.find((e) => e.id === followId);
+      if (moved) setTab(moved.section);
+      return true;
     },
     [callApi, load],
   );
