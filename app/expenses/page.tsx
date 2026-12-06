@@ -16,15 +16,13 @@ import Message, { Notice } from "../components/Message";
 import ExpenseForm from "./components/ExpenseForm";
 import ExpenseRow from "./components/ExpenseRow";
 
-type Tab = Section | "CANCELED";
-
 export default function ExpensesPage() {
   const callApi = useApi();
   const [data, setData] = useState<ExpensesResponse | null>(null);
   const [accounts, setAccounts] = useState<
     BankAccountsResponse["bankAccounts"]
   >([]);
-  const [tab, setTab] = useState<Tab>("PENDING_APPROVAL");
+  const [tab, setTab] = useState<Section>("PENDING_APPROVAL");
   const [notice, setNotice] = useState<Notice>(null);
   const [formOpen, setFormOpen] = useState(false);
 
@@ -105,6 +103,42 @@ export default function ExpensesPage() {
     data?.expenses.filter((e) => e.section === s) ?? [];
   const plural = (n: number) => `${n} Expense${n === 1 ? "" : "s"}`;
   const shown = data?.expenses.filter((e) => e.section === tab) ?? [];
+
+  /**
+   * The «Canceled» tab lists every cancelation, newest first: each Canceled
+   * Expense and each Canceled Payment (including one Canceled with its Expense).
+   */
+  const cancelations = data
+    ? [
+        ...data.expenses
+          .filter((e) => e.canceledAt)
+          .map((e) => ({
+            key: `expense-${e.id}`,
+            kind: "Expense",
+            description: e.description,
+            supplier: e.supplier,
+            amount: e.amount,
+            at: e.canceledAt as string,
+            note: e.payments.some((p) => p.status === "MADE")
+              ? "Its Made Payments were kept"
+              : "",
+          })),
+        ...data.canceledPayments.map((p) => {
+          const expense = data.expenses.find((e) => e.id === p.expenseId);
+          return {
+            key: `payment-${p.id}`,
+            kind: "Payment",
+            description: p.expenseDescription,
+            supplier: expense?.supplier ?? "",
+            amount: p.amount,
+            at: p.updatedAt,
+            note: expense?.canceledAt ? "Its Expense is Canceled too" : "",
+          };
+        }),
+      ].sort((a, b) => b.at.localeCompare(a.at))
+    : [];
+  const tabCount = (s: Section) =>
+    s === "CANCELED" ? cancelations.length : count(s);
 
   return (
     <main className="page">
@@ -187,45 +221,42 @@ export default function ExpensesPage() {
                   onClick={() => setTab(s)}
                   aria-pressed={tab === s}
                 >
-                  {SECTION_LABELS[s]} <span className="count">{count(s)}</span>
+                  {SECTION_LABELS[s]}{" "}
+                  <span className="count">{tabCount(s)}</span>
                 </button>
               ))}
-              <button
-                type="button"
-                className="tab"
-                onClick={() => setTab("CANCELED")}
-                aria-pressed={tab === "CANCELED"}
-              >
-                Canceled Payments{" "}
-                <span className="count">{data.canceledPayments.length}</span>
-              </button>
             </div>
 
             <div className="table-wrap">
               {tab === "CANCELED" ? (
-                data.canceledPayments.length === 0 ? (
-                  <p className="empty">No Canceled Payments.</p>
+                cancelations.length === 0 ? (
+                  <p className="empty">Nothing has been Canceled.</p>
                 ) : (
                   <table className="table">
                     <thead>
                       <tr>
+                        <th>Canceled</th>
                         <th>Expense</th>
                         <th className="right">Amount</th>
-                        <th>Status</th>
                         <th>Canceled at</th>
+                        <th>Note</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {data.canceledPayments.map((p) => (
-                        <tr key={p.id}>
-                          <td className="title">{p.expenseDescription}</td>
-                          <td className="right num">{money(p.amount)}</td>
+                      {cancelations.map((c) => (
+                        <tr key={c.key}>
                           <td>
                             <span className="badge badge-canceled">
-                              Canceled
+                              {c.kind}
                             </span>
                           </td>
-                          <td>{new Date(p.updatedAt).toLocaleString()}</td>
+                          <td>
+                            <div className="title">{c.description}</div>
+                            <div className="muted small">{c.supplier}</div>
+                          </td>
+                          <td className="right num">{money(c.amount)}</td>
+                          <td>{new Date(c.at).toLocaleString()}</td>
+                          <td className="muted small">{c.note}</td>
                         </tr>
                       ))}
                     </tbody>

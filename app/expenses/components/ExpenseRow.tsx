@@ -170,7 +170,7 @@ const BADGE: Record<
   MADE: ["badge-made", "Made"],
 };
 
-/** The Expense's Payments. Canceled ones are left out: they're listed only in «Canceled Payments». */
+/** The Expense's Payments. Canceled ones are left out: they're listed in the «Canceled» tab. */
 function PaymentBadges({ payments }: { payments: PaymentView[] }) {
   const shown = payments.filter((p) => p.status !== "CANCELED");
   if (shown.length === 0) return <span className="muted">—</span>;

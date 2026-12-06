@@ -35,7 +35,7 @@ The tests run against a separate database: `TEST_DATABASE_URL` if set, otherwise
 | **Available balance** | Sum of the Company's Bank Account balances minus its Approved Payments. It may be negative (a shortfall). |
 | **Outstanding amount** | The Expense amount minus its Made Payments. |
 
-**Sections.** Each Expense sits in the first section that applies: **Canceled** (the Expense was Canceled), **Paid** (Made Payments cover the amount), **Approved** (it has an Approved Payment), **Partially paid** (some Made, some still outstanding), **Pending approval** (anything else). Canceled Payments are a separate list.
+**Sections.** Each Expense sits in the first section that applies: **Canceled** (the Expense was Canceled), **Paid** (Made Payments cover the amount), **Approved** (it has an Approved Payment), **Partially paid** (some Made, some still outstanding), **Pending approval** (anything else). The **Canceled** tab lists every cancelation: Canceled Expenses and Canceled Payments, newest first.
 
 ## Rules
 
