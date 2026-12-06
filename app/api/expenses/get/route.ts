@@ -11,8 +11,8 @@ export async function GET() {
       return NextResponse.json({ message: "User not authenticated" }, { status: 401 });
     }
 
-    const { expenses, canceledPayments, availableBalance } = await listExpenses(user.id);
-    return NextResponse.json({ expenses, canceledPayments, availableBalance }, { status: 200 });
+    const { expenses, availableBalance } = await listExpenses(user.id);
+    return NextResponse.json({ expenses, availableBalance }, { status: 200 });
   } catch (error) {
     console.error("Error fetching expenses:", error);
     return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });

@@ -28,7 +28,6 @@ export {
   addPayment,
   approveExpense,
   approvePayment,
-  cancelPayment,
   deletePayment,
   editPayment,
   makePayment,

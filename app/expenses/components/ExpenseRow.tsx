@@ -45,11 +45,14 @@ export default function ExpenseRow({
     }
   }
 
-  // Final: the confirm says so, because nothing reactivates a Canceled Expense.
+  // One Cancel for the whole Expense, from any tab but Paid. Final: the confirm
+  // says so, because nothing reactivates a Canceled Expense.
   async function cancelExpense() {
     const message =
-      `Cancel the Expense "${expense.description}"? This is final: it can't be reactivated.` +
-      (active ? " Its Active Payment is Canceled with it." : "");
+      `Cancel "${expense.description}"? It moves to Canceled and can't be reactivated.` +
+      (active?.status === "APPROVED"
+        ? ` Its Approved ${money(active.amount)} is released.`
+        : "");
     if (window.confirm(message)) {
       await act("/api/expenses/cancel", { id: expense.id });
     }
@@ -65,7 +68,11 @@ export default function ExpenseRow({
         <td>{date(expense.date)}</td>
         <td className="right num">{money(expense.amount)}</td>
         <td className="right num">
-          {expense.canceledAt ? <span className="muted">—</span> : money(expense.outstandingAmount)}
+          {expense.canceledAt ? (
+            <span className="muted">—</span>
+          ) : (
+            money(expense.outstandingAmount)
+          )}
         </td>
         <td>
           <PaymentBadges payments={expense.payments} />
@@ -122,8 +129,12 @@ export default function ExpenseRow({
               </button>
             )}
             {expense.canCancel && (
-              <button type="button" className="btn btn-danger" onClick={cancelExpense}>
-                Cancel Expense
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={cancelExpense}
+              >
+                Cancel
               </button>
             )}
             {expense.canceledAt && (
@@ -170,7 +181,7 @@ const BADGE: Record<
   MADE: ["badge-made", "Made"],
 };
 
-/** The Expense's Payments. Canceled ones are left out: they're listed in the «Canceled» tab. */
+/** The Expense's Payments. A Payment Canceled with its Expense is left out: the row is in «Canceled». */
 function PaymentBadges({ payments }: { payments: PaymentView[] }) {
   const shown = payments.filter((p) => p.status !== "CANCELED");
   if (shown.length === 0) return <span className="muted">—</span>;
@@ -275,13 +286,6 @@ function ApprovedActions({
           Pay
         </button>
       </form>
-      <button
-        type="button"
-        className="btn btn-danger"
-        onClick={() => run("/api/payments/cancel", { id: payment.id })}
-      >
-        Cancel Payment
-      </button>
     </>
   );
 }

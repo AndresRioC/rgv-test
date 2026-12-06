@@ -18,11 +18,9 @@ flowchart TD
     I -- yes --> J["«Partially paid»"]
     I -- no --> K["«Paid»<br/>locked: no edit, no Pay"]
     J -- "Approve again (partial payment)" --> E
-    F -- "Cancel" --> X["Payment «Canceled» (final)<br/>the hold is released"]
-    X -. "returns to its section" .-> B
-    B -- "Cancel Expense" --> CE["Expense «Canceled» (final)<br/>its Active Payment is Canceled too;<br/>never reactivated"]
-    F -- "Cancel Expense" --> CE
-    J -- "Cancel Expense" --> CE
+    B -- "Cancel" --> CE["«Canceled» (final)<br/>its Approved Payment is Canceled too<br/>and the hold released; never reactivated"]
+    F -- "Cancel" --> CE
+    J -- "Cancel" --> CE
 
     classDef section fill:#e0e7ff,stroke:#1f2937
     classDef decision fill:#fef3c7,stroke:#1f2937
@@ -32,7 +30,6 @@ flowchart TD
     class B,F,J section
     class C,E,G,I decision
     class H,K good
-    class X cancel
 ```
 
 ## Payment states
@@ -45,11 +42,12 @@ stateDiagram-v2
     Pending --> [*]: deletePayment() (only while pending)
     Pending --> Approved: approvePayment()
     Approved --> Made: makePayment(account)
-    Approved --> Canceled: cancelPayment()
+    Pending --> Canceled: cancelExpense()
+    Approved --> Canceled: cancelExpense()
     Made --> [*]
     Canceled --> [*]
     note right of Made: final, the Bank Account was debited
-    note right of Canceled: final, changes no balance
+    note right of Canceled: final, only together with its Expense
 ```
 
 | Action | Allowed from | Refused when | Effect |
@@ -58,12 +56,11 @@ stateDiagram-v2
 | Pay (API only) | Expense with no Active Payment | it already has an Active Payment; it is Paid; amount ≤ 0 | a pending Payment |
 | Approve Payment | pending | amount ≤ 0; amount > Outstanding amount; amount > Available balance | Approved; the amount is held |
 | Make | Approved | no Bank Account chosen; the account is another Company's; its balance can't cover the amount | Made; that account is debited |
-| Cancel | Approved | the Payment isn't Approved | Canceled (final); the hold is released |
-| Cancel Expense | an Expense that isn't Paid | it is Paid; it is already Canceled | the Expense is Canceled (final); its Active Payment is Canceled with it; Made Payments stay |
+| Cancel | an Expense in Pending approval, Approved or Partially paid | it is Paid; it is already Canceled | the Expense moves to «Canceled» (final); its Active Payment is Canceled with it, releasing any hold; Made Payments stay |
 
 ## Section decision
 
-Each Expense sits in exactly one section; the first check that applies wins. A Canceled Payment never moves an Expense on its own; a Canceled Expense always stays in «Canceled». The «Canceled» tab lists every cancelation, Canceled Expenses and Canceled Payments together, newest first.
+Each Expense sits in exactly one section; the first check that applies wins. Canceling is always done to the whole Expense: there is no separate Payment cancel. A Canceled Expense always stays in «Canceled», newest first.
 
 ```mermaid
 flowchart TD
