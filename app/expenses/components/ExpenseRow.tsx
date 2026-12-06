@@ -4,7 +4,12 @@ import { FormEvent, useState } from "react";
 import type { BankAccountView, ExpenseView, PaymentView } from "@/app/types";
 import ExpenseForm from "./ExpenseForm";
 
-export type Run = (path: string, body: Record<string, unknown>) => Promise<boolean>;
+/** Calls an action route; pass the Expense's id so the page can follow it to its new section. */
+export type Run = (
+  path: string,
+  body: Record<string, unknown>,
+  expenseId?: number,
+) => Promise<boolean>;
 
 const COLUMNS = 7;
 
@@ -23,16 +28,18 @@ export default function ExpenseRow({
 }) {
   const [editing, setEditing] = useState(false);
   const active = expense.activePayment;
+  // Every action on this row follows this Expense to the section it lands in.
+  const act: Run = (path, body) => run(path, body, expense.id);
 
   async function pay(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const amount = new FormData(event.currentTarget).get("amount");
-    await run("/api/payments/add", { expenseId: expense.id, amount });
+    await act("/api/payments/add", { expenseId: expense.id, amount });
   }
 
   async function deleteExpense() {
     if (window.confirm(`Delete the Expense "${expense.description}"?`)) {
-      await run("/api/expenses/delete", { id: expense.id });
+      await act("/api/expenses/delete", { id: expense.id });
     }
   }
 
@@ -72,9 +79,9 @@ export default function ExpenseRow({
               <button type="submit">Pay</button>
             </form>
           )}
-          {active?.status === "PENDING" && <PendingActions payment={active} run={run} />}
+          {active?.status === "PENDING" && <PendingActions payment={active} run={act} />}
           {active?.status === "APPROVED" && (
-            <ApprovedActions payment={active} bankAccounts={bankAccounts} run={run} />
+            <ApprovedActions payment={active} bankAccounts={bankAccounts} run={act} />
           )}
         </td>
       </tr>
@@ -90,7 +97,7 @@ export default function ExpenseRow({
               submitLabel="Save Expense"
               onCancel={() => setEditing(false)}
               onSubmit={async (fields) => {
-                const ok = await run("/api/expenses/edit", { id: expense.id, ...fields });
+                const ok = await act("/api/expenses/edit", { id: expense.id, ...fields });
                 if (ok) setEditing(false);
                 return ok;
               }}
@@ -102,11 +109,13 @@ export default function ExpenseRow({
   );
 }
 
+/** The Expense's Payments. Canceled ones are left out: they're listed only in «Canceled Payments». */
 function PaymentList({ payments }: { payments: PaymentView[] }) {
-  if (payments.length === 0) return <>None</>;
+  const shown = payments.filter((p) => p.status !== "CANCELED");
+  if (shown.length === 0) return <>None</>;
   return (
     <ul>
-      {payments.map((p) => (
+      {shown.map((p) => (
         <li key={p.id}>
           #{p.id}: {p.amount}, {p.status.toLowerCase()}
           {p.bankAccountName && ` from ${p.bankAccountName}`}
